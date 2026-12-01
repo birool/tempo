@@ -1,0 +1,64 @@
+/* Design tokens. Every colour is defined on bare :root first; the dark blocks only redefine them. */
+:root {
+  --font-ui: "Geist", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --bg: #F2F5F3;
+  --surface: #FFFFFF;
+  --surface-2: #F7F9F8;
+  --surface-3: #EDF1EF;
+  --line: #E0E6E2;
+  --line-strong: #C9D3CD;
+  --fg: #0F1A16;
+  --fg-2: #41504A;
+  --fg-3: #5C6C64;
+
+  --accent: #0B7A63;
+  --accent-hover: #096550;
+  --on-accent: #FFFFFF;
+  --accent-soft: #E1F1EB;
+  --accent-line: #A6D4C6;
+
+  --danger: #B42318;
+  --danger-soft: #FCEBE9;
+  --warn: #8A5600;
+  --warn-soft: #FFF4DC;
+  --warn-line: #EFD6A0;
+  --now: #D92D3A;
+  --toast-accent: #7FE3C6;
+
+  --ring: rgba(11, 122, 99, 0.32);
+  --shadow-1: 0 1px 2px rgba(15, 26, 22, 0.05), 0 6px 20px rgba(15, 26, 22, 0.05);
+  --shadow-pop: 0 18px 44px rgba(15, 26, 22, 0.18), 0 2px 8px rgba(15, 26, 22, 0.08);
+
+  --k0: #0B8F73; --k1: #C98300; --k2: #D2492F; --k3: #2D6BDB;
+  --k4: #C23B86; --k5: #7C9A12; --k6: #7556D6; --k7: #5E6E7B; --k-none: #8A9891;
+
+  --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-xl: 18px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B1210; --surface: #121A17; --surface-2: #0F1613; --surface-3: #18221E;
+    --line: #202C27; --line-strong: #2E3E36; --fg: #EAF1ED; --fg-2: #ABBAB2; --fg-3: #86968D;
+    --accent: #3FD1A6; --accent-hover: #5CDDB8; --on-accent: #05221A; --accent-soft: #112F29; --accent-line: #1F5646;
+    --danger: #F97066; --danger-soft: #3A1816; --warn: #F5B94A; --warn-soft: #2F2410; --warn-line: #5A4314; --now: #FF6B73;
+    --toast-accent: #0B7A63;
+    --ring: rgba(63, 209, 166, 0.4);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+    --shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --k0: #34D3A9; --k1: #F0B13A; --k2: #FF7A5F; --k3: #6C9CFF; --k4: #F178B4; --k5: #B5D44A; --k6: #A58BFF; --k7: #93A4B1; --k-none: #66756D;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B1210; --surface: #121A17; --surface-2: #0F1613; --surface-3: #18221E;
+  --line: #202C27; --line-strong: #2E3E36; --fg: #EAF1ED; --fg-2: #ABBAB2; --fg-3: #86968D;
+  --accent: #3FD1A6; --accent-hover: #5CDDB8; --on-accent: #05221A; --accent-soft: #112F29; --accent-line: #1F5646;
+  --danger: #F97066; --danger-soft: #3A1816; --warn: #F5B94A; --warn-soft: #2F2410; --warn-line: #5A4314; --now: #FF6B73;
+  --toast-accent: #0B7A63;
+  --ring: rgba(63, 209, 166, 0.4);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.3);
+  --shadow-pop: 0 18px 44px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --k0: #34D3A9; --k1: #F0B13A; --k2: #FF7A5F; --k3: #6C9CFF; --k4: #F178B4; --k5: #B5D44A; --k6: #A58BFF; --k7: #93A4B1; --k-none: #66756D;
+  color-scheme: dark;
+}

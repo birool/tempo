@@ -1,0 +1,227 @@
+import { useEffect, useRef } from 'preact/hooks';
+import { shiftDay, shiftPlanDay, stopTimer, togglePause } from '../actions';
+import { store } from '../app';
+import { activeMs, fmtClock, isPaused, startOfDay } from '../core/time';
+import type { SyncState } from '../core/state';
+import { CategoryManager } from './CategoryManager';
+import { GoalEditor } from './Goals';
+import { Insights } from './Insights';
+import { EntrySheet } from './EntrySheet';
+import { catColor, entryName, isTyping } from './helpers';
+import { useData, useNow, useUi } from './hooks';
+import { Icon } from './icons';
+import { Log } from './Log';
+import { Plan } from './Plan';
+import { AwayBanner, FocusMode, SampleBanner, ShortcutsDialog, ToastHost } from './Overlays';
+import { Palette } from './Palette';
+import { toggleTheme } from './theme';
+import { MOD } from './TimerCard';
+import { TaskEditor } from './Tasks';
+import { Today } from './Today';
+import { addEntryDefaults } from './Timeline';
+import { ui, type View } from './ui-state';
+
+const SYNC: Record<SyncState, { text: string; title: string }> = {
+  local: { text: 'On this device', title: 'Entries are saved in this browser only' },
+  connecting: { text: 'Connecting', title: 'Looking for your saved entries' },
+  synced: { text: 'Synced', title: 'Saved to your account and up to date' },
+  saving: { text: 'Saving', title: 'Saving your latest change' },
+  error: { text: 'Offline', title: 'Your latest change is kept here and will be sent again shortly' },
+};
+
+function SyncPill() {
+  const s = useData();
+  const info = SYNC[s.sync];
+  return (
+    <span class="sync" data-s={s.sync} title={info.title}>
+      <i aria-hidden="true" />
+      <span class="sync-txt">{info.text}</span>
+    </span>
+  );
+}
+
+/** The running timer, always reachable from any screen. */
+function MiniTimer() {
+  const s = useData();
+  const now = useNow(1000);
+  const e = s.running();
+  if (!e) return null;
+  const paused = isPaused(e);
+  return (
+    <div class={`mini-timer${paused ? ' paused' : ''}`} role="region" aria-label="Running timer">
+      <button type="button" class="mt-main" onClick={() => ui.set({ view: 'today' })} title="Go to Today">
+        <span class="swatch" style={{ background: catColor(s.category(e.categoryId)) }} />
+        <span class="mt-title">{entryName(e)}</span>
+        <span class="mt-clock mono">{fmtClock(activeMs(e, now))}</span>
+      </button>
+      <button type="button" class="icon-btn" aria-label={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
+        <Icon name={paused ? 'play' : 'pause'} size={15} />
+      </button>
+      <button type="button" class="icon-btn stop" aria-label="Stop and save" onClick={() => stopTimer()}>
+        <Icon name="stop" size={13} />
+      </button>
+    </div>
+  );
+}
+
+const NAV: { view: View; label: string; icon: 'today' | 'plan' | 'log' | 'chart' }[] = [
+  { view: 'today', label: 'Today', icon: 'today' },
+  { view: 'plan', label: 'Plan', icon: 'plan' },
+  { view: 'log', label: 'Log', icon: 'log' },
+  { view: 'insights', label: 'Insights', icon: 'chart' },
+];
+
+function useShortcuts() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A dialog or field that already acted on this key (and closed itself) must not trigger a second action here.
+      if (e.defaultPrevented) return;
+      const u = ui.state;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ui.set({ palette: !u.palette });
+        return;
+      }
+      if (e.key === 'Escape' && u.focus && !u.palette && !u.sheet && !u.shortcuts && !u.catEditor && !u.goalEditor && !u.taskEditor) {
+        ui.set({ focus: false });
+        return;
+      }
+      if (u.palette || u.sheet || u.shortcuts || u.catEditor || u.goalEditor || u.taskEditor) return;
+      if (mod && e.key === 'Enter') {
+        e.preventDefault();
+        if (ui.state.focus) ui.set({ focus: false });
+        if (store.running()) stopTimer();
+        else {
+          const wasToday = u.view === 'today';
+          if (!wasToday) ui.set({ view: 'today' });
+          window.setTimeout(() => window.dispatchEvent(new Event('tempo:submit-start')), wasToday ? 0 : 80);
+        }
+        return;
+      }
+      if (mod || e.altKey || isTyping(e.target)) return;
+      const running = !!store.running();
+      switch (e.key) {
+        case 'p': if (running) { e.preventDefault(); togglePause(); } break;
+        case 'f': if (running) { e.preventDefault(); ui.set({ focus: true }); } break;
+        case 'n': e.preventDefault(); ui.openNew(addEntryDefaults(Date.now())); break;
+        case 'a': {
+          // Adding a task always happens on the Plan screen, where the day it lands on is in view.
+          e.preventDefault();
+          const onPlan = u.view === 'plan';
+          if (!onPlan) ui.set({ view: 'plan' });
+          window.setTimeout(() => window.dispatchEvent(new Event('tempo:focus-task')), onPlan ? 0 : 80);
+          break;
+        }
+        case 'd': ui.set({ view: 'plan' }); break;
+        case 't': ui.set({ view: 'today' }); break;
+        case 'l': ui.set({ view: 'log' }); break;
+        case 'i': ui.set({ view: 'insights' }); break;
+        case '[': if (u.view === 'today') shiftDay(-1); else if (u.view === 'plan') shiftPlanDay(-1); break;
+        case ']': if (u.view === 'today') shiftDay(1); else if (u.view === 'plan') shiftPlanDay(1); break;
+        case '/': e.preventDefault(); ui.set({ palette: true }); break;
+        case '?': e.preventDefault(); ui.set({ shortcuts: true }); break;
+        default: break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+export function App() {
+  const s = useData();
+  const u = useUi();
+  const shell = useRef<HTMLDivElement>(null);
+  const running = s.running();
+  useShortcuts();
+
+  // Leaving focus mode when the timer ends, and keeping the page behind it inert while it is open.
+  useEffect(() => {
+    if (u.focus && !running) ui.set({ focus: false });
+  }, [u.focus, running]);
+  useEffect(() => {
+    const el = shell.current as (HTMLDivElement & { inert?: boolean }) | null;
+    if (el) el.inert = u.focus;
+  }, [u.focus]);
+  // The day shown is always today when the app is opened on another day.
+  useEffect(() => {
+    if (u.day > startOfDay(Date.now())) ui.set({ day: startOfDay(Date.now()) });
+  }, [u.day]);
+
+  return (
+    <>
+      <div class="app" ref={shell}>
+        <a class="skip" href="#main">Skip to content</a>
+        <div class="sticky-top">
+        <header class="topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><Icon name="clock" size={16} /></span>
+            <span class="brand-name">Tempo</span>
+          </div>
+          <h1 class="m-title">{NAV.find((n) => n.view === u.view)?.label}</h1>
+          <nav class="nav" aria-label="Sections">
+            {NAV.map((n) => (
+              <button key={n.view} type="button" class="nav-btn" aria-current={u.view === n.view ? 'page' : undefined} onClick={() => ui.set({ view: n.view })}>
+                {n.label}
+              </button>
+            ))}
+          </nav>
+          <button type="button" class="capture-btn" onClick={() => ui.set({ palette: true })} aria-label="Capture, search or run a command">
+            <Icon name="search" size={16} />
+            <span class="capture-text">Capture or search</span>
+            <span class="kbd-hint" aria-hidden="true"><kbd>{MOD}</kbd><kbd>K</kbd></span>
+          </button>
+          <div class="top-tools">
+            <SyncPill />
+            <button type="button" class="icon-btn" aria-label={u.dark ? 'Switch to light theme' : 'Switch to dark theme'} title="Switch theme" onClick={toggleTheme}>
+              <Icon name={u.dark ? 'sun' : 'moon'} />
+            </button>
+            <button type="button" class="icon-btn" aria-label="Categories and fields" title="Categories and fields" onClick={() => ui.openCategories(s.running()?.categoryId ?? 'new')}>
+              <Icon name="tune" />
+            </button>
+            <button type="button" class="icon-btn hide-sm" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => ui.set({ shortcuts: true })}>
+              <Icon name="keyboard" />
+            </button>
+          </div>
+        </header>
+
+        {running && u.view !== 'today' && <MiniTimer />}
+        </div>
+
+        <main id="main" class="main" tabIndex={-1}>
+          <AwayBanner />
+          <SampleBanner />
+          {u.view === 'today' ? <Today /> : u.view === 'plan' ? <Plan /> : u.view === 'log' ? <Log /> : <Insights />}
+        </main>
+
+        <nav class="tabbar" aria-label="Sections">
+          {NAV.slice(0, 2).map((n) => (
+            <button key={n.view} type="button" class="tab" aria-current={u.view === n.view ? 'page' : undefined} onClick={() => ui.set({ view: n.view })}>
+              <Icon name={n.icon} size={20} />
+              <span>{n.label}</span>
+            </button>
+          ))}
+          <button type="button" class="tab fab" onClick={() => ui.set({ palette: true })} aria-label="Capture or search">
+            <Icon name="plus" size={22} />
+          </button>
+          {NAV.slice(2).map((n) => (
+            <button key={n.view} type="button" class="tab" aria-current={u.view === n.view ? 'page' : undefined} onClick={() => ui.set({ view: n.view })}>
+              <Icon name={n.icon} size={20} />
+              <span>{n.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {u.focus && running && <FocusMode />}
+      <Palette />
+      <EntrySheet />
+      <CategoryManager />
+      <GoalEditor />
+      <TaskEditor />
+      <ShortcutsDialog />
+      <ToastHost />
+    </>
+  );
+}

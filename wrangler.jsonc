@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tempo-app",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "TEMPO_DB",
+      "database_name": "tempo-db",
+      "database_id": "5cb10fae-bc98-4343-adca-72cb19bd9072",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
