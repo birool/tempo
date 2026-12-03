@@ -87,6 +87,8 @@
 
   /* the day's timeline scrolls with the page, not inside a box */
   .timeline { max-height: none; overflow: visible; padding-inline: 10px; }
+  .tl-resize { height: 14px; }
+  .tl-resize::after { opacity: .7; width: 30px; }
 
   /* log */
   .log-head h2 { font-size: 22px; }
