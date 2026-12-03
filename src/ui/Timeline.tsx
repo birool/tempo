@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { store } from '../app';
 import { layoutLanes } from '../core/layout';
 import { activeMs, addDays, atHour, endOf, entriesInRange, findGaps, fmtDuration, fmtTime, HOUR, isPaused, startOfDay } from '../core/time';
@@ -18,6 +18,51 @@ export function Timeline() {
   const { day } = useUi();
   const now = useNow(20_000);
   const scroller = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: string; mode: 'move' | 'start' | 'end'; y: number; start: number; end: number; pointer: number } | null>(null);
+  const ignoreClick = useRef(false);
+  const [preview, setPreview] = useState<{ id: string; start: number; end: number } | null>(null);
+
+  const beginAdjust = (ev: PointerEvent, e: Entry) => {
+    if (e.end === null || ev.button !== 0) return;
+    const target = ev.target as HTMLElement;
+    const handle = target.closest<HTMLElement>('[data-edge]');
+    const mode = (handle?.dataset.edge as 'start' | 'end' | undefined) ?? 'move';
+    ev.preventDefault();
+    ev.stopPropagation();
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    drag.current = { id: e.id, mode, y: ev.clientY, start: e.start, end: e.end, pointer: ev.pointerId };
+    ignoreClick.current = false;
+  };
+
+  const moveAdjust = (ev: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.pointer !== ev.pointerId) return;
+    const delta = Math.round(((ev.clientY - d.y) / PX) * 60 / 5) * 5 * MIN;
+    let start = d.start;
+    let end = d.end;
+    if (d.mode === 'move') {
+      start = d.start + delta;
+      end = d.end + delta;
+    } else if (d.mode === 'start') {
+      start = Math.min(d.end - 5 * MIN, Math.max(day, d.start + delta));
+    } else {
+      end = Math.max(d.start + 5 * MIN, Math.min(dayEnd, d.end + delta));
+    }
+    setPreview({ id: d.id, start, end });
+  };
+
+  const finishAdjust = (ev: PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.pointer !== ev.pointerId) return;
+    const next = preview?.id === d.id ? preview : null;
+    drag.current = null;
+    setPreview(null);
+    if (next && (next.start !== d.start || next.end !== d.end)) {
+      store.updateEntry(d.id, { start: next.start, end: next.end }, Date.now());
+      ui.toast('Time updated');
+      ignoreClick.current = true;
+    }
+  };
   const prefs = s.snap.prefs;
   const isToday = day === startOfDay(now);
   const dayEnd = addDays(day, 1);
@@ -88,8 +133,9 @@ export function Timeline() {
         ))}
 
         {placed.map(({ item: e, lane, lanes }) => {
-          const cs = clipS(e);
-          const ce = clipE(e);
+          const adjusted = preview?.id === e.id ? preview : null;
+          const cs = adjusted ? Math.max(adjusted.start, day) : clipS(e);
+          const ce = adjusted ? Math.min(adjusted.end, dayEnd) : clipE(e);
           const h = Math.max(22, y(ce) - y(cs) - 2);
           const cat = categoryOf(e);
           const running = e.end === null;
@@ -105,8 +151,17 @@ export function Timeline() {
                 width: `calc((100% - var(--gutter)) / ${lanes} - 4px)`,
               }}
               aria-label={`${entryName(e)}, ${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}${lanes > 1 ? ', overlaps another entry' : ''}`}
-              onClick={() => ui.openEntry(e)}
+              onPointerDown={(ev) => beginAdjust(ev, e)}
+              onPointerMove={moveAdjust}
+              onPointerUp={finishAdjust}
+              onPointerCancel={finishAdjust}
+              onClick={() => {
+                if (ignoreClick.current) { ignoreClick.current = false; return; }
+                ui.openEntry(e);
+              }}
             >
+              <span class="tl-resize top" data-edge="start" aria-hidden="true" />
+              <span class="tl-resize bottom" data-edge="end" aria-hidden="true" />
               {e.pauses.map((p, i) => {
                 const ps = Math.max(p.start, cs);
                 const pe = Math.min(p.end ?? now, ce);
