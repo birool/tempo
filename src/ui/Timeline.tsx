@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store } from '../app';
 import { layoutLanes } from '../core/layout';
-import { activeMs, addDays, atHour, endOf, entriesInRange, findGaps, fmtDuration, fmtTime, HOUR, isPaused, startOfDay } from '../core/time';
+import { activeMs, addDays, atHour, endOf, entriesInRange, findGaps, fmtDuration, fmtTime, HOUR, MIN, isPaused, startOfDay } from '../core/time';
 import type { Entry } from '../core/types';
 import { entryDetails } from '../core/fields';
 import { catColor, categoryOf, entryName } from './helpers';
