@@ -20,6 +20,7 @@ export function Timeline() {
   const scroller = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; mode: 'move' | 'start' | 'end'; y: number; start: number; end: number; pointer: number } | null>(null);
   const ignoreClick = useRef(false);
+  const previewRef = useRef<{ id: string; start: number; end: number } | null>(null);
   const [preview, setPreview] = useState<{ id: string; start: number; end: number } | null>(null);
 
   const beginAdjust = (ev: PointerEvent, e: Entry) => {
@@ -48,14 +49,17 @@ export function Timeline() {
     } else {
       end = Math.max(d.start + 5 * MIN, Math.min(dayEnd, d.end + delta));
     }
-    setPreview({ id: d.id, start, end });
+    const next = { id: d.id, start, end };
+    previewRef.current = next;
+    setPreview(next);
   };
 
   const finishAdjust = (ev: PointerEvent) => {
     const d = drag.current;
     if (!d || d.pointer !== ev.pointerId) return;
-    const next = preview?.id === d.id ? preview : null;
+    const next = previewRef.current?.id === d.id ? previewRef.current : null;
     drag.current = null;
+    previewRef.current = null;
     setPreview(null);
     if (next && (next.start !== d.start || next.end !== d.end)) {
       store.updateEntry(d.id, { start: next.start, end: next.end }, Date.now());
@@ -150,7 +154,7 @@ export function Timeline() {
                 left: `calc(var(--gutter) + (100% - var(--gutter)) * ${lane / lanes})`,
                 width: `calc((100% - var(--gutter)) / ${lanes} - 4px)`,
               }}
-              aria-label={`${entryName(e)}, ${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}${lanes > 1 ? ', overlaps another entry' : ''}`}
+              aria-label={`${entryName(e)}, ${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}${lanes > 1 ? ', overlaps another entry' : ''}. Drag to move; drag the top or bottom edge to adjust time.`}
               onPointerDown={(ev) => beginAdjust(ev, e)}
               onPointerMove={moveAdjust}
               onPointerUp={finishAdjust}
