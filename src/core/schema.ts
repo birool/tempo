@@ -110,6 +110,7 @@ export function seedCategories(now: number): Record<string, Category> {
 export const DEFAULT_PREFS: Prefs = {
   dayStartHour: 7,
   dayEndHour: 23,
+  dayChange: 0,
   minGapMinutes: 10,
   awayMinutes: 45,
   planHours: 6,

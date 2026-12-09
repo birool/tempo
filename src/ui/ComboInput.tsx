@@ -33,6 +33,9 @@ interface ComboProps {
   onBlurCommit?: (text: string) => void;
   onKeyDown?: (e: TargetedKeyboardEvent<HTMLInputElement>) => void;
   inputRef?: Ref<HTMLInputElement>;
+  /** Called after the clear (x) button empties the field. */
+  onClear?: () => void;
+  clearLabel?: string;
 }
 
 export function ComboInput(p: ComboProps) {
@@ -129,6 +132,19 @@ export function ComboInput(p: ComboProps) {
         }}
         onKeyDown={onKeyDown}
       />
+      {p.value && (
+        <button
+          type="button" class="combo-clear" tabIndex={-1} aria-label={p.clearLabel ?? 'Clear'}
+          onMouseDown={(e) => {
+            e.preventDefault(); // keep focus in the field
+            p.onChange('');
+            p.onClear?.();
+            input.current?.focus();
+          }}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      )}
       {p.after?.({
         toggle: () => {
           input.current?.focus();

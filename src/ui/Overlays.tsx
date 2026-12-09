@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { awayAsBreak, awayKeep, awayStop, stopTimer, togglePause } from '../actions';
+import { awayAsBreak, awayKeep, awayStop, clearSampleDay, stopTimer, togglePause } from '../actions';
 import { entryDetails } from '../core/fields';
 import { activeMs, fmtClock, fmtDuration, fmtTime, isPaused } from '../core/time';
 import { catColor, entryName } from './helpers';
@@ -67,7 +67,7 @@ export function SampleBanner() {
         type="button"
         class="btn sm"
         onClick={() => {
-          s.clearSample(Date.now());
+          clearSampleDay();
           ui.toast('Sample day cleared');
         }}
       >
@@ -158,6 +158,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ['N'], label: 'Add an entry by hand' },
   { keys: ['A'], label: 'Add a task' },
   { keys: ['D'], label: 'Plan your days' },
+  { keys: ['O'], label: 'Open projects' },
   { keys: ['T'], label: 'Go to Today' },
   { keys: ['L'], label: 'Go to Log' },
   { keys: ['['], label: 'Previous day (Today, Plan)' },

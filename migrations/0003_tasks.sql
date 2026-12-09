@@ -1,4 +1,5 @@
--- Tasks: first-class records synchronized between devices.
+-- Tempo planning: tasks
+-- SQLite / Cloudflare D1
 
 CREATE TABLE tasks (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -6,22 +7,9 @@ CREATE TABLE tasks (
     version INTEGER NOT NULL DEFAULT 1,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER,
-    planned_date TEXT,
-    due_date TEXT,
-    status TEXT NOT NULL DEFAULT 'inbox'
-        CHECK(status IN ('inbox', 'planned', 'done', 'cancelled')),
-    priority INTEGER NOT NULL DEFAULT 0
-        CHECK(priority BETWEEN 0 AND 2),
-    sort_order REAL NOT NULL DEFAULT 0,
     payload TEXT NOT NULL CHECK(json_valid(payload)),
     PRIMARY KEY (user_id, id)
 );
-
-CREATE INDEX idx_tasks_planned
-ON tasks(user_id, planned_date, status, sort_order);
-
-CREATE INDEX idx_tasks_due
-ON tasks(user_id, due_date, status);
 
 CREATE INDEX idx_tasks_updated
 ON tasks(user_id, updated_at);

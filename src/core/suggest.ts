@@ -9,6 +9,8 @@ export interface StartSuggestion {
   categoryId: ID | null;
   data: FieldData;
   tags: string[];
+  /** The project the latest session counted toward, so switching back keeps it. */
+  projectId?: ID;
   score: number;
   /** Start of the most recent session of this activity. */
   last: number;
@@ -36,7 +38,7 @@ export function suggestStarts(entries: Entry[], now: number, limit = 4): StartSu
     hd = Math.min(hd, 24 - hd);
     const score = Math.exp(-age / 10) + (hd <= 1 ? 0.8 : hd <= 3 ? 0.3 : 0) + (d.getDay() === dow ? 0.2 : 0);
     const prev = map.get(key);
-    if (!prev) map.set(key, { key, title, categoryId: e.categoryId, data: e.data, tags: e.tags, score, last: e.start });
+    if (!prev) map.set(key, { key, title, categoryId: e.categoryId, data: e.data, tags: e.tags, ...(e.projectId ? { projectId: e.projectId } : {}), score, last: e.start });
     else {
       prev.score += score * 0.6;
       // The details of the most recent session win, whatever order entries arrive in.
@@ -44,6 +46,8 @@ export function suggestStarts(entries: Entry[], now: number, limit = 4): StartSu
         prev.last = e.start;
         prev.data = e.data;
         prev.tags = e.tags;
+        if (e.projectId) prev.projectId = e.projectId;
+        else delete prev.projectId;
       }
     }
   }
@@ -54,16 +58,16 @@ export function suggestStarts(entries: Entry[], now: number, limit = 4): StartSu
  * Most recent non-empty value of each carried field in a category, to prefill the next entry.
  * A page range continues where the last session ended.
  */
-export function rememberedData(entries: Entry[], category: Category | undefined): FieldData {
+export function rememberedData(entries: Entry[], category: Category | undefined, fields: FieldDef[] = category?.fields ?? []): FieldData {
   if (!category) return {};
   const out: FieldData = {};
   const sorted = [...entries].filter((e) => !e.deleted && e.categoryId === category.id).sort((a, b) => b.start - a.start);
-  for (const f of category.fields) {
+  for (const f of fields) {
     if (!isCarried(f)) continue;
     const hit = sorted.find((e) => !isEmptyValue(e.data[f.key]));
     if (hit) out[f.key] = hit.data[f.key];
   }
-  return carryForward(category, out);
+  return carryForward({ fields }, out);
 }
 
 /** Earlier values for a text-like field, most recent first, for autocomplete. Respects the field's data source. */

@@ -1,7 +1,7 @@
 // src\core\state.ts
-import type { Category, Entry, EntrySource, FieldData, Goal, ID, Prefs, Reflection, Snapshot, Task } from './types';
+import type { Category, Entry, EntrySource, FieldData, Goal, ID, Prefs, Project, Reflection, Snapshot, Task } from './types';
 import { DEFAULT_PREFS, colorForName, seedCategories } from './schema';
-import { addDays, atHour, isPaused, isRunning, pauseEntry, resumeEntry, startOfDay, stopEntry, weekKey } from './time';
+import { addDays, atHour, dayChange, isPaused, isRunning, pauseEntry, resumeEntry, setDayChange, startOfDay, stopEntry, weekKey } from './time';
 
 export const newId = (): ID =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -9,7 +9,7 @@ export const newId = (): ID =>
     : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
 export function emptySnapshot(now: number): Snapshot {
-  return { entries: {}, categories: seedCategories(now), prefs: { ...DEFAULT_PREFS }, goals: {}, reflections: {}, tasks: {} };
+  return { entries: {}, categories: seedCategories(now), prefs: { ...DEFAULT_PREFS }, goals: {}, reflections: {}, tasks: {}, projects: {} };
 }
 
 /* ---------- merge (last write wins per item) ---------- */
@@ -61,25 +61,35 @@ export function mergeSnapshots(local: Snapshot, remote: Partial<Snapshot>, now: 
   for (const [id, r] of Object.entries(remoteTasks)) if (!tasks[id] || r.updatedAt > tasks[id].updatedAt) tasks[id] = r;
   for (const [id, l] of Object.entries(local.tasks ?? {})) if (l.updatedAt > (remoteTasks[id]?.updatedAt ?? -1)) pushCategories = true;
 
+  const projects: Record<ID, Project> = { ...(local.projects ?? {}) };
+  const remoteProjects = remote.projects ?? {};
+  for (const [id, r] of Object.entries(remoteProjects)) if (!projects[id] || r.updatedAt > projects[id].updatedAt) projects[id] = r;
+  for (const [id, l] of Object.entries(local.projects ?? {})) if (l.updatedAt > (remoteProjects[id]?.updatedAt ?? -1)) pushCategories = true;
+
   let prefs = local.prefs;
   let pushPrefs = false;
   if (remote.prefs && remote.prefs.updatedAt > local.prefs.updatedAt) prefs = remote.prefs;
   else if (local.prefs.updatedAt > (remote.prefs?.updatedAt ?? 0)) pushPrefs = true;
 
-  const merged: Snapshot = { entries, categories, prefs, goals, reflections, tasks };
+  const merged: Snapshot = { entries, categories, prefs, goals, reflections, tasks, projects };
   const fixed = normalizeRunning(merged, now);
   for (const id of fixed) if (!pushEntries.includes(id)) pushEntries.push(id);
   return { merged, push: { entries: pushEntries, categories: pushCategories, prefs: pushPrefs } };
 }
 
-/** At most one running entry: when two devices both started one, the later start wins and the earlier is stopped. */
+/**
+ * At most one running entry of each kind (one primary activity, one context, one secondary activity): when two
+ * devices both started one, the later start wins and the earlier is stopped.
+ */
 export function normalizeRunning(snap: Snapshot, now: number): ID[] {
-  const running = Object.values(snap.entries).filter((e) => !e.deleted && isRunning(e)).sort((a, b) => a.start - b.start);
   const changed: ID[] = [];
-  for (let i = 0; i < running.length - 1; i++) {
-    const stopped = { ...stopEntry(running[i], running[i + 1].start), updatedAt: now };
-    snap.entries[stopped.id] = stopped;
-    changed.push(stopped.id);
+  for (const kind of [undefined, 'context', 'secondary'] as const) {
+    const running = Object.values(snap.entries).filter((e) => !e.deleted && !e.inbox && e.kind === kind && isRunning(e)).sort((a, b) => a.start - b.start);
+    for (let i = 0; i < running.length - 1; i++) {
+      const stopped = { ...stopEntry(running[i], running[i + 1].start), updatedAt: now };
+      snap.entries[stopped.id] = stopped;
+      changed.push(stopped.id);
+    }
   }
   return changed;
 }
@@ -146,6 +156,8 @@ export interface StartInput {
   source?: EntrySource;
   /** The planned task this timer works on. */
   taskId?: ID;
+  /** The project this time counts toward. */
+  projectId?: ID;
 }
 
 type Listener = () => void;
@@ -157,11 +169,14 @@ export class Store {
   away: AwayInfo | null = null;
   dirty: Dirty = { weeks: new Set(), categories: false, prefs: false };
   onDirty: () => void = () => {};
+  /** Called when a load, merge or setting moves the hour at which days begin, so views pinned to "today" can re-aim. */
+  onDayChange: () => void = () => {};
   private listeners = new Set<Listener>();
   private version = 0;
 
   constructor(snap: Snapshot) {
     this.snap = snap;
+    setDayChange(snap.prefs?.dayChange);
   }
 
   subscribe = (fn: Listener): (() => void) => {
@@ -171,19 +186,47 @@ export class Store {
   getVersion = (): number => this.version;
 
   private emit(): void {
+    // Every way the snapshot can change (load, sync merge, settings) passes through here, so the day change is always current.
+    const before = dayChange();
+    setDayChange(this.snap.prefs?.dayChange);
+    const moved = dayChange() !== before;
     this.version++;
+    if (moved) this.onDayChange();
     this.listeners.forEach((l) => l());
   }
 
   /* ----- reads ----- */
   entries(): Entry[] {
-    return Object.values(this.snap.entries).filter((e) => !e.deleted);
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && !e.inbox && !e.kind);
+  }
+  /** Where time happened (Café, Office). Never counted as time. Oldest first. */
+  contexts(): Entry[] {
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && !e.inbox && e.kind === 'context').sort((a, b) => a.start - b.start);
+  }
+  /** Things done alongside the primary activity. Never added to elapsed time. Oldest first. */
+  secondaries(): Entry[] {
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && !e.inbox && e.kind === 'secondary').sort((a, b) => a.start - b.start);
+  }
+  runningContext(): Entry | undefined {
+    return this.contexts().find((e) => isRunning(e));
+  }
+  runningSecondary(): Entry | undefined {
+    return this.secondaries().find((e) => isRunning(e));
+  }
+  /** Notes waiting to be placed in the day, newest first. */
+  inboxItems(): Entry[] {
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && e.inbox).sort((a, b) => b.createdAt - a.createdAt);
   }
   categories(): Category[] {
     return Object.values(this.snap.categories).filter((c) => !c.deleted);
   }
   category(id: ID | null): Category | undefined {
     return id ? this.snap.categories[id] : undefined;
+  }
+  areasOf(p: Project): Category[] {
+    return (p.categoryIds ?? (p.categoryId ? [p.categoryId] : []))
+      .map((id) => this.category(id))
+      .filter((c): c is Category => !!c);
   }
   running(): Entry | undefined {
     return this.entries().find((e) => isRunning(e));
@@ -240,9 +283,37 @@ export class Store {
     this.dirty.weeks.add(weekKey(e.start));
     if (previous) this.dirty.weeks.add(weekKey(previous.start));
   }
+  private batching = 0;
+  private batchedChange = false;
   private changed(): void {
+    if (this.batching > 0) {
+      this.batchedChange = true;
+      return;
+    }
     this.emit();
     this.onDirty();
+  }
+
+  /**
+   * Run several writes as one logical change: listeners and sync hear about it once, at the end, and if anything
+   * throws the snapshot goes back to exactly what it was, so a half-saved catch-up can never reach the outbox.
+   */
+  batch<T>(fn: () => T): T {
+    const snap = this.snap;
+    this.batching++;
+    try {
+      return fn();
+    } catch (err) {
+      this.snap = snap;
+      this.batchedChange = true;
+      throw err;
+    } finally {
+      this.batching--;
+      if (this.batching === 0 && this.batchedChange) {
+        this.batchedChange = false;
+        this.changed();
+      }
+    }
   }
 
   startEntry(input: StartInput, now: number): Entry {
@@ -258,19 +329,44 @@ export class Store {
       id: newId(), title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start, end: null,
       pauses: [], data: input.data ?? {}, note: input.note ?? '', source: input.source ?? 'timer', createdAt: now, updatedAt: now,
       ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
     };
+    // The same thing cannot be both the main activity and the one beside it: the secondary one is finished.
+    const side = this.runningSecondary();
+    if (side && side.title.trim().toLowerCase() === e.title.toLowerCase() && side.categoryId === e.categoryId) this.putEntry({ ...stopEntry(side, start), updatedAt: now }, side);
     this.putEntry(e);
     this.changed();
     return e;
   }
 
-  logEntry(input: StartInput & { end: number }, now: number): Entry {
+  /**
+   * Record a finished context or secondary activity. A fixed `id` makes saving it again (a retry, or a second device
+   * saving the same catch-up) overwrite the same record rather than add a second one.
+   */
+  logKind(kind: 'context' | 'secondary', input: StartInput & { end: number; id?: ID }, now: number): Entry {
+    const start = input.start ?? now;
+    const prev = input.id ? this.snap.entries[input.id] : undefined;
     const e: Entry = {
-      id: newId(), title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start: input.start ?? now,
-      end: Math.max(input.end, input.start ?? now), pauses: [], data: input.data ?? {}, note: input.note ?? '',
-      source: input.source ?? 'manual', createdAt: now, updatedAt: now,
+      id: input.id ?? newId(), kind, title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start, end: Math.max(input.end, start),
+      pauses: [], data: input.data ?? {}, note: input.note ?? '', source: input.source ?? 'gap', createdAt: prev?.createdAt ?? now, updatedAt: Math.max(now, (prev?.updatedAt ?? 0) + 1),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
     };
-    this.putEntry(e);
+    this.putEntry(e, prev);
+    this.changed();
+    return e;
+  }
+
+  logEntry(input: StartInput & { end: number; id?: ID }, now: number): Entry {
+    const prev = input.id ? this.snap.entries[input.id] : undefined;
+    const e: Entry = {
+      id: input.id ?? newId(), title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start: input.start ?? now,
+      end: Math.max(input.end, input.start ?? now), pauses: [], data: input.data ?? {}, note: input.note ?? '',
+      source: input.source ?? 'manual', createdAt: prev?.createdAt ?? now, updatedAt: Math.max(now, (prev?.updatedAt ?? 0) + 1),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+    };
+    this.putEntry(e, prev);
     this.changed();
     return e;
   }
@@ -280,7 +376,84 @@ export class Store {
     if (!cur) return;
     const e = { ...stopEntry(cur, at ?? now), updatedAt: now };
     this.putEntry(e, cur);
+    // A secondary activity only exists beside a primary one. The context stays: you are still where you are.
+    const side = this.runningSecondary();
+    if (side) this.putEntry(side.start >= e.end! ? { ...side, deleted: true, updatedAt: now } : { ...stopEntry(side, e.end!), updatedAt: now }, side);
     this.away = null;
+    this.changed();
+    return e;
+  }
+
+  /* ----- contexts and secondary activities ----- */
+
+  /** Start a context. A running one is ended at the same moment (you moved), and the primary activity is left alone. */
+  startContext(input: { title: string; start?: number; categoryId?: ID | null }, now: number): Entry {
+    const start = Math.min(input.start ?? now, now);
+    const current = this.runningContext();
+    if (current) this.putEntry({ ...stopEntry(current, start > current.start ? start : now), updatedAt: now }, current);
+    const e: Entry = {
+      id: newId(), kind: 'context', title: input.title.trim().replace(/\s+/g, ' ').slice(0, 60), categoryId: input.categoryId ?? null, tags: [], start, end: null,
+      pauses: [], data: {}, note: '', source: 'timer', createdAt: now, updatedAt: now,
+    };
+    this.putEntry(e);
+    this.changed();
+    return e;
+  }
+
+  /** End the running context. The primary activity keeps running. */
+  endContext(now: number, at?: number): Entry | undefined {
+    const cur = this.runningContext();
+    if (!cur) return;
+    const e = { ...stopEntry(cur, at ?? now), updatedAt: now };
+    this.putEntry(e, cur);
+    this.changed();
+    return e;
+  }
+
+  /** Start the secondary activity (one at a time). Needs a running primary activity to sit beside. */
+  startSecondary(input: StartInput, now: number): Entry | undefined {
+    if (!this.running()) return;
+    const start = Math.min(input.start ?? now, now);
+    const current = this.runningSecondary();
+    if (current) this.putEntry({ ...stopEntry(current, start > current.start ? start : now), updatedAt: now }, current);
+    const e: Entry = {
+      id: newId(), kind: 'secondary', title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start, end: null,
+      pauses: [], data: input.data ?? {}, note: input.note ?? '', source: input.source ?? 'timer', createdAt: now, updatedAt: now,
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+    };
+    this.putEntry(e);
+    this.changed();
+    return e;
+  }
+
+  /** Stop the secondary activity. The primary activity keeps running. */
+  stopSecondary(now: number, at?: number): Entry | undefined {
+    const cur = this.runningSecondary();
+    if (!cur) return;
+    const e = { ...stopEntry(cur, at ?? now), updatedAt: now };
+    this.putEntry(e, cur);
+    this.changed();
+    return e;
+  }
+
+  /**
+   * Make the secondary activity the primary one: the old primary ends at this moment, the secondary stops being a
+   * secondary and a primary activity with the same title, category, task and project starts. The context is untouched.
+   */
+  promoteSecondary(now: number): Entry | undefined {
+    const side = this.runningSecondary();
+    if (!side) return;
+    const prev = this.running();
+    if (prev) this.putEntry({ ...stopEntry(prev, now), updatedAt: now }, prev);
+    this.putEntry({ ...stopEntry(side, now), updatedAt: now }, side);
+    const e: Entry = {
+      id: newId(), title: side.title, categoryId: side.categoryId, tags: side.tags, start: now, end: null, pauses: [], data: side.data, note: '',
+      source: 'timer', createdAt: now, updatedAt: now,
+      ...(side.taskId ? { taskId: side.taskId } : {}),
+      ...(side.projectId ? { projectId: side.projectId } : {}),
+    };
+    this.putEntry(e);
     this.changed();
     return e;
   }
@@ -296,6 +469,16 @@ export class Store {
   reopen(id: ID, now: number): boolean {
     const e = this.snap.entries[id];
     if (!e || this.running()) return false;
+    this.putEntry({ ...e, end: null, updatedAt: now }, e);
+    this.changed();
+    return true;
+  }
+
+  /** Reopen a just-ended context or secondary activity (undo), when no other of its kind is running. */
+  reopenKind(id: ID, now: number): boolean {
+    const e = this.snap.entries[id];
+    if (!e || !e.kind) return false;
+    if (e.kind === 'context' ? this.runningContext() : this.runningSecondary()) return false;
     this.putEntry({ ...e, end: null, updatedAt: now }, e);
     this.changed();
     return true;
@@ -410,6 +593,25 @@ export class Store {
       return s;
     });
     this.snap = { ...this.snap, tasks: next };
+    this.dirty.categories = true;
+    this.changed();
+    return saved;
+  }
+
+  /* ----- projects ----- */
+  projects(): Project[] {
+    return Object.values(this.snap.projects ?? {}).filter((p) => !p.deleted);
+  }
+
+  project(id: ID | null | undefined): Project | undefined {
+    const p = id ? this.snap.projects?.[id] : undefined;
+    return p && !p.deleted ? p : undefined;
+  }
+
+  saveProject(project: Project, now: number): Project {
+    const prev = this.snap.projects?.[project.id];
+    const saved: Project = { ...project, createdAt: project.createdAt || now, updatedAt: Math.max(now, (prev?.updatedAt ?? project.updatedAt) + 1) };
+    this.snap = { ...this.snap, projects: { ...(this.snap.projects ?? {}), [saved.id]: saved } };
     this.dirty.categories = true;
     this.changed();
     return saved;

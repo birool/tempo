@@ -8,7 +8,7 @@ export interface TypeInfo {
   label: string;
   hint: string;
   /** Types that share a storage shape can be switched without losing what was already entered. */
-  shape: 'text' | 'list' | 'number' | 'range' | 'checklist';
+  shape: 'text' | 'list' | 'number' | 'range' | 'checklist' | 'duration' | 'flag';
   options?: boolean;
   unit?: boolean;
 }
@@ -25,6 +25,10 @@ export const FIELD_TYPES: TypeInfo[] = [
   { type: 'range', label: 'From – to', hint: 'Two numbers, like pages 120–138', shape: 'range', unit: true },
   { type: 'rating', label: 'Rating', hint: 'One to five', shape: 'number' },
   { type: 'date', label: 'Date', hint: 'A calendar date', shape: 'text' },
+  { type: 'time', label: 'Time of day', hint: 'A clock time, like 14:30', shape: 'text' },
+  { type: 'duration', label: 'Duration', hint: 'A length of time, like 1h 20m', shape: 'duration' },
+  { type: 'checkbox', label: 'Yes / no', hint: 'A single tick box', shape: 'flag' },
+  { type: 'location', label: 'Place', hint: 'A place, with suggestions from earlier entries', shape: 'text' },
 ];
 
 export const typeInfo = (t: FieldType): TypeInfo => FIELD_TYPES.find((x) => x.type === t) ?? FIELD_TYPES[0];
@@ -97,6 +101,7 @@ export function tidyField(f: FieldDef): FieldDef {
   if ((f.type === 'text' || f.type === 'longtext' || f.type === 'people' || f.type === 'number') && f.placeholder?.trim()) out.placeholder = f.placeholder.trim().slice(0, 80);
   if (f.help?.trim()) out.help = f.help.trim().slice(0, 140);
   if (f.quick) out.quick = true;
+  if (f.required) out.required = true;
   if (f.remember) out.remember = true;
   const sourced = info.options || f.type === 'text' || f.type === 'people';
   if (sourced && f.source && f.source !== 'list') {

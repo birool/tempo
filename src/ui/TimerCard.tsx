@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { patchRunning, setRunningCategory, setRunningField, startCategory, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
+import { patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
 import { store } from '../app';
-import { carryForThread, formatValue, isEmptyValue } from '../core/fields';
-import { rememberedData, suggestStarts } from '../core/suggest';
+import { fold, matchActivity } from '../core/activities';
+import { carryForThread, fieldsForEntry, formatValue, isEmptyValue } from '../core/fields';
+import { commonMatch, pickerItems } from '../core/picker';
+import { rememberedData, type StartSuggestion } from '../core/suggest';
 import { buildThreads, findThread, recap, searchThreads } from '../core/threads';
-import { activeMs, breakMs, findOverlaps, fmtClock, fmtDuration, fmtTime, fmtWhen, isPaused, startOfDay } from '../core/time';
+import { activeMs, breakMs, findOverlaps, fmtClock, fmtDuration, fmtTime, fmtWhen, isPaused, MIN, startOfDay } from '../core/time';
 import type { Category, Entry } from '../core/types';
 import { CategoryCombobox, ComboInput, TagInput, type Item } from './ComboInput';
 import { FieldInput } from './FieldInput';
 import { catColor, entryName } from './helpers';
+import { pickerLang } from './ActivityPicker';
 import { useData, useNow } from './hooks';
 import { Icon } from './icons';
 import { LinkedTask } from './Tasks';
@@ -60,8 +63,8 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
   const [all, setAll] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const fields = cat?.fields ?? [];
-  const visible = fields.filter((f) => all || f.quick || !isEmptyValue(e.data[f.key]));
+  const fields = fieldsForEntry(e, cat, e.taskId ? store.snap.tasks?.[e.taskId] : undefined);
+  const visible = fields.filter((f) => all || f.quick || f.required || !isEmptyValue(e.data[f.key]));
   const hiddenCount = fields.length - visible.length;
   const field = fields.find((f) => f.key === open);
   const showTags = tagsOpen || e.tags.length > 0;
@@ -230,7 +233,7 @@ function RunningCard({ e }: { e: Entry }) {
 
       <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? `${cat.name}, add a title` : 'Add a title'} ariaLabel="Title" onCommit={(title) => patchRunning({ title })} />
 
-      <LinkedTask taskId={e.taskId} />
+      <LinkedTask taskId={e.taskId} projectId={e.projectId} />
 
       <Continuity e={e} cat={cat} key={`${e.id}-cont`} />
 
@@ -246,6 +249,9 @@ function RunningCard({ e }: { e: Entry }) {
         <button type="button" class="btn ghost lg" onClick={() => ui.set({ palette: true })}>
           <Icon name="switch" size={15} /> Switch
         </button>
+        {elapsed >= 45 * MIN && (
+          <button type="button" class="btn ghost" onClick={() => ui.openCatchUp(e.id)} title="Tell Tempo what really happened since this started">Forgot to stop?</button>
+        )}
         <span class="spacer" />
         <button type="button" class="btn ghost" onClick={discardTimer}>Discard</button>
       </div>
@@ -291,12 +297,18 @@ function StartCard() {
     return findThread(s.entries(), title, typed ? (match?.id ?? null) : undefined);
   };
   const thread = resolveThread();
+  // A title the library knows ("namz", "İkindi namazı") brings its category along, in plain sight and changeable.
+  const known = !thread && !catText.trim() && title.trim() ? matchActivity(s.categories(), title) : null;
+  // Failing that, an everyday activity ("Lunch", "Kahvaltı") brings the category people usually give it.
+  const everyday = !thread && !known && !catText.trim() && title.trim() ? commonMatch(s.categories(), title) : null;
 
   const submit = () => {
     const t = Date.now();
     const th = resolveThread();
     const entries = store.entries();
-    const c = catText.trim() ? store.ensureCategory(catText, t) : th?.categoryId ? store.category(th.categoryId) : undefined;
+    const inLibrary = !th && !catText.trim() && title.trim() ? matchActivity(store.categories(), title) : null;
+    const everydayHit = !th && !inLibrary && !catText.trim() && title.trim() ? commonMatch(store.categories(), title) : null;
+    const c = catText.trim() ? store.ensureCategory(catText, t) : th?.categoryId ? store.category(th.categoryId) : inLibrary ? inLibrary.category : everydayHit ? (everydayHit.categoryId ? store.category(everydayHit.categoryId) : store.ensureCategory(everydayHit.categoryName, t)) : undefined;
     const base = rememberedData(entries, c);
     startTimer({
       title, categoryId: c ? c.id : null, tags: tags.length ? tags : th ? th.last.tags : [], note, start: startText ? parseStartText(startText, t) : t,
@@ -317,19 +329,31 @@ function StartCard() {
   const preview = cat?.fields.filter((f) => f.quick).slice(0, 4) ?? [];
   const threadCat = thread ? s.category(thread.categoryId) : undefined;
 
-  const titleItems = (query: string): Item[] =>
-    searchThreads(s.entries(), query, 5).map((t) => ({
+  const titleItems = (query: string): Item[] => [
+    ...searchThreads(s.entries(), query, 5).map((t) => ({
       value: t.key,
       label: t.title,
       color: catColor(s.category(t.categoryId)),
       hint: [s.category(t.categoryId)?.name, fmtWhen(t.lastStart, now)].filter(Boolean).join(' · '),
-    }));
+    })),
+    ...pickerItems(s.entries(), s.categories(), now, { lang: pickerLang(), query }).matches
+      .filter((m) => m.source !== 'yours')
+      .slice(0, 3)
+      .map((m) => ({ value: m.key, label: m.title, color: catColor(s.category(m.categoryId)), hint: [m.categoryName, 'everyday'].filter(Boolean).join(' · ') })),
+  ];
   const pickThread = (it: Item) => {
     const th = buildThreads(s.entries()).find((x) => x.key === it.value);
-    if (!th) return;
-    setTitle(th.title);
-    setCatText(s.category(th.categoryId)?.name ?? '');
-    setTags(th.last.tags);
+    if (th) {
+      setTitle(th.title);
+      setCatText(s.category(th.categoryId)?.name ?? '');
+      setTags(th.last.tags);
+      return;
+    }
+    const hit = pickerItems(s.entries(), s.categories(), now, { lang: pickerLang(), query: it.label }).matches.find((m) => m.key === it.value);
+    if (hit) {
+      setTitle(hit.title);
+      setCatText(hit.categoryName);
+    }
   };
 
   return (
@@ -365,6 +389,23 @@ function StartCard() {
             Once started, add <span>{preview.map((f) => f.label).join(' · ')}</span>
           </p>
         )
+      )}
+
+      {known && (
+        <p class="preview continues act-hint">
+          <Icon name="sparkle" size={14} />
+          <span>
+            {known.kind === 'name' ? 'In your library' : `Recognised as ${known.activity.name}`} · {known.category.name}{known.activity.typicalMin ? ` · usually ${fmtDuration(known.activity.typicalMin * MIN)}` : ''}
+          </span>
+          {fold(title) !== fold(known.activity.name) && <button type="button" class="link-btn" onClick={() => setTitle(known.activity.name)}>Use “{known.activity.name}”</button>}
+        </p>
+      )}
+
+      {everyday && (
+        <p class="preview continues act-hint">
+          <Icon name="sparkle" size={14} />
+          <span>Everyday activity · {everyday.categoryName}{everyday.typicalMin ? ` · usually ${fmtDuration(everyday.typicalMin * MIN)}` : ''}</span>
+        </p>
       )}
 
       {!cat && catText.trim() && (
@@ -407,35 +448,51 @@ export function SmartStart() {
   const s = useData();
   const now = useNow(60_000);
   const running = s.running();
-  const key = (title: string, cid: string | null) => `${title.trim().toLowerCase()}|${cid ?? ''}`;
-  const suggestions = suggestStarts(s.entries(), now, 5).filter((x) => !running || x.key !== key(running.title, running.categoryId)).slice(0, 4);
-  const fallback = ['Work', 'Reading', 'Exercise', 'Learning']
-    .map((n) => s.categories().find((c) => c.name === n))
-    .filter((c): c is Category => !!c && c.id !== running?.categoryId);
-
-  if (!suggestions.length && !fallback.length) return null;
-  const label = running ? 'Switch to' : suggestions.length ? 'Continue' : 'Quick start';
+  // "I actually started a while ago": a second tap on a chip, never reaching back into the previous entry.
+  const [ago, setAgo] = useState(0);
+  const norm = (t: string) => t.trim().toLowerCase();
+  const version = store.getVersion();
+  const hour = new Date(now).getHours();
+  // What has just ended, so the usual next thing can come first. Only counts for the next hour.
+  const lastDone = running ? null : s.entries().filter((e) => !e.deleted && e.end !== null && (e.end as number) <= now).sort((a, b) => (b.end as number) - (a.end as number))[0];
+  const after = running ? running.title : lastDone && now - (lastDone.end as number) <= 60 * MIN ? lastDone.title : undefined;
+  const items = useMemo(
+    () => pickerItems(s.entries(), s.categories(), now, { lang: pickerLang(), ...(after ? { after } : {}) }).suggested.filter((x) => !running || norm(x.title) !== norm(running.title)).slice(0, 6),
+    [version, hour, running?.title, after],
+  );
+  if (!items.length) return null;
+  const label = running ? 'Switch to' : 'Start';
+  const room = running ? now - running.start : lastDone ? now - (lastDone.end as number) : 24 * 60 * MIN;
+  const offsets = (running ? [0, 5, 15, 30] : [0, 10, 30, 60]).filter((m) => m === 0 || room > (m + 1) * MIN);
+  const begin = (x: (typeof items)[number]) => {
+    const t = Date.now();
+    const categoryId = x.categoryId ?? (x.categoryName ? store.ensureCategory(x.categoryName, t).id : null);
+    const sug: StartSuggestion = { key: x.key, title: x.title, categoryId, data: x.data ?? {}, tags: x.tags ?? [], ...(x.projectId ? { projectId: x.projectId } : {}), score: 0, last: 0 };
+    startFromSuggestion(sug, ago * MIN);
+    setAgo(0);
+  };
 
   return (
     <div class="smart" role="group" aria-label={label}>
       <span class="smart-label">{label}</span>
-      {suggestions.length
-        ? suggestions.map((x) => {
-            const c = s.category(x.categoryId);
-            return (
-              <button type="button" class="pill" key={x.key} onClick={() => startFromSuggestion(x)}>
-                <span class="swatch" style={{ background: catColor(c) }} />
-                <span class="pill-main">{x.title || c?.name}</span>
-                <span class="pill-sub">{[x.title && c ? c.name : '', fmtWhen(x.last, now)].filter(Boolean).join(' · ')}</span>
-              </button>
-            );
-          })
-        : fallback.map((c) => (
-            <button type="button" class="pill" key={c.id} onClick={() => startCategory(c)}>
-              <span class="swatch" style={{ background: catColor(c) }} />
-              <span class="pill-main">{c.name}</span>
-            </button>
+      {offsets.length > 1 && (
+        <span class="seg smart-ago" role="group" aria-label={running ? 'When did you switch?' : 'When did you start?'}>
+          {offsets.map((m) => (
+            <button key={m} type="button" class={`seg-btn${ago === m ? ' on' : ''}`} aria-pressed={ago === m} onClick={() => setAgo(m)}>{m === 0 ? 'Now' : m >= 60 ? `${m / 60} h ago` : `${m} min ago`}</button>
           ))}
+        </span>
+      )}
+      {items.map((x) => {
+        const c = x.categoryId ? s.category(x.categoryId) : s.categories().find((k) => k.name === x.categoryName);
+        const usualNext = x.reason.startsWith('After');
+        return (
+          <button type="button" class={`pill pk-chip ${x.source}${usualNext ? ' next' : ''}`} key={x.key} title={x.reason} onClick={() => begin(x)}>
+            <span class="swatch" style={{ background: catColor(c) }} />
+            <span class="pill-main">{x.title}</span>
+            <span class="pill-sub">{usualNext ? 'usually next' : x.categoryName && x.categoryName !== x.title ? x.categoryName : ''}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

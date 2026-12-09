@@ -7,11 +7,16 @@ import { CategoryManager } from './CategoryManager';
 import { GoalEditor } from './Goals';
 import { Insights } from './Insights';
 import { EntrySheet } from './EntrySheet';
+import { ReconstructDialog } from './ReconstructDialog';
+import { MyDayDialog } from './MyDayDialog';
+import { VoiceCard } from './VoiceCard';
+import { openVoice } from './voice';
 import { catColor, entryName, isTyping } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { Log } from './Log';
 import { Plan } from './Plan';
+import { ProjectEditor, Projects } from './Projects';
 import { AwayBanner, FocusMode, SampleBanner, ShortcutsDialog, ToastHost } from './Overlays';
 import { Palette } from './Palette';
 import { toggleTheme } from './theme';
@@ -64,12 +69,16 @@ function MiniTimer() {
   );
 }
 
-const NAV: { view: View; label: string; icon: 'today' | 'plan' | 'log' | 'chart' }[] = [
+const NAV: { view: View; label: string; icon: 'today' | 'plan' | 'folder' | 'log' | 'chart' }[] = [
   { view: 'today', label: 'Today', icon: 'today' },
   { view: 'plan', label: 'Plan', icon: 'plan' },
+  { view: 'projects', label: 'Projects', icon: 'folder' },
   { view: 'log', label: 'Log', icon: 'log' },
   { view: 'insights', label: 'Insights', icon: 'chart' },
 ];
+
+/** On a phone the bar holds four places around the capture button. The log is one tap from Insights and the capture bar. */
+const MOBILE_NAV = NAV.filter((n) => n.view !== 'log');
 
 function useShortcuts() {
   useEffect(() => {
@@ -83,11 +92,11 @@ function useShortcuts() {
         ui.set({ palette: !u.palette });
         return;
       }
-      if (e.key === 'Escape' && u.focus && !u.palette && !u.sheet && !u.shortcuts && !u.catEditor && !u.goalEditor && !u.taskEditor) {
+      if (e.key === 'Escape' && u.focus && !u.palette && !u.sheet && !u.shortcuts && !u.catEditor && !u.goalEditor && !u.taskEditor && !u.projectEditor && !u.myDay) {
         ui.set({ focus: false });
         return;
       }
-      if (u.palette || u.sheet || u.shortcuts || u.catEditor || u.goalEditor || u.taskEditor) return;
+      if (u.palette || u.sheet || u.shortcuts || u.catEditor || u.goalEditor || u.taskEditor || u.projectEditor || u.myDay) return;
       if (mod && e.key === 'Enter') {
         e.preventDefault();
         if (ui.state.focus) ui.set({ focus: false });
@@ -114,6 +123,7 @@ function useShortcuts() {
           break;
         }
         case 'd': ui.set({ view: 'plan' }); break;
+        case 'o': ui.openProject(null); break;
         case 't': ui.set({ view: 'today' }); break;
         case 'l': ui.set({ view: 'log' }); break;
         case 'i': ui.set({ view: 'insights' }); break;
@@ -177,6 +187,12 @@ export function App() {
             <button type="button" class="icon-btn" aria-label={u.dark ? 'Switch to light theme' : 'Switch to dark theme'} title="Switch theme" onClick={toggleTheme}>
               <Icon name={u.dark ? 'sun' : 'moon'} />
             </button>
+            <button type="button" class="icon-btn" aria-label="Say what you’re doing" title="Say what you’re doing" onClick={() => openVoice()}>
+              <Icon name="mic" />
+            </button>
+            <button type="button" class="icon-btn" aria-label="My day, activities and data" title="My day, activities and data" onClick={() => ui.openMyDay('activities')}>
+              <Icon name="clock" />
+            </button>
             <button type="button" class="icon-btn" aria-label="Categories and fields" title="Categories and fields" onClick={() => ui.openCategories(s.running()?.categoryId ?? 'new')}>
               <Icon name="tune" />
             </button>
@@ -192,11 +208,11 @@ export function App() {
         <main id="main" class="main" tabIndex={-1}>
           <AwayBanner />
           <SampleBanner />
-          {u.view === 'today' ? <Today /> : u.view === 'plan' ? <Plan /> : u.view === 'log' ? <Log /> : <Insights />}
+          {u.view === 'today' ? <Today /> : u.view === 'plan' ? <Plan /> : u.view === 'projects' ? <Projects /> : u.view === 'log' ? <Log /> : <Insights />}
         </main>
 
         <nav class="tabbar" aria-label="Sections">
-          {NAV.slice(0, 2).map((n) => (
+          {MOBILE_NAV.slice(0, 2).map((n) => (
             <button key={n.view} type="button" class="tab" aria-current={u.view === n.view ? 'page' : undefined} onClick={() => ui.set({ view: n.view })}>
               <Icon name={n.icon} size={20} />
               <span>{n.label}</span>
@@ -205,7 +221,7 @@ export function App() {
           <button type="button" class="tab fab" onClick={() => ui.set({ palette: true })} aria-label="Capture or search">
             <Icon name="plus" size={22} />
           </button>
-          {NAV.slice(2).map((n) => (
+          {MOBILE_NAV.slice(2).map((n) => (
             <button key={n.view} type="button" class="tab" aria-current={u.view === n.view ? 'page' : undefined} onClick={() => ui.set({ view: n.view })}>
               <Icon name={n.icon} size={20} />
               <span>{n.label}</span>
@@ -217,9 +233,13 @@ export function App() {
       {u.focus && running && <FocusMode />}
       <Palette />
       <EntrySheet />
+      <ReconstructDialog />
+      <MyDayDialog />
+      <VoiceCard />
       <CategoryManager />
       <GoalEditor />
       <TaskEditor />
+      <ProjectEditor />
       <ShortcutsDialog />
       <ToastHost />
     </>

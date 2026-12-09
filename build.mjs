@@ -5,6 +5,10 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+// A preview build carries entries (PREVIEW_DATA=path/to/entries.json) and writes dist/preview.html. The normal build carries none.
+const previewPath = process.env.PREVIEW_DATA;
+const previewEntries = previewPath ? readFileSync(previewPath, 'utf8') : 'null';
+
 const css = readdirSync('src/styles')
   .filter((f) => f.endsWith('.css'))
   .sort()
@@ -21,7 +25,7 @@ const result = await build({
   jsxImportSource: 'preact',
   write: false,
   legalComments: 'none',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __PREVIEW_ENTRIES__: previewEntries },
   logLevel: 'warning',
 });
 
@@ -49,6 +53,11 @@ ${js}
 
 mkdirSync('dist', { recursive: true });
 
+if (previewPath) {
+  writeFileSync('dist/preview.html', html);
+  console.log(`dist/preview.html  ${(html.length / 1024).toFixed(1)} KB (preview with ${JSON.parse(previewEntries).length} sample entries)`);
+  process.exit(0);
+}
 writeFileSync('dist/tempo.html', html);
 writeFileSync('dist/index.html', html);
 

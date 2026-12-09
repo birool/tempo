@@ -59,7 +59,7 @@ function writeLocal(owner: string | null, snapshot: Snapshot): void {
 /** Seeds fill in any default category the stored snapshot does not have yet. */
 function withSeeds(s: Snapshot, now: number): Snapshot {
   const categories = { ...seedCategories(now), ...s.categories };
-  return { entries: s.entries ?? {}, categories, prefs: { ...DEFAULT_PREFS, ...(s.prefs ?? {}) }, goals: s.goals ?? {}, reflections: s.reflections ?? {} };
+  return { entries: s.entries ?? {}, categories, prefs: { ...DEFAULT_PREFS, ...(s.prefs ?? {}) }, goals: s.goals ?? {}, reflections: s.reflections ?? {}, tasks: {}, projects: {} };
 }
 
 /** Data saved on this device by the first Tempo prototype, converted once into the current model. */

@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { copyText, saveTextFile } from '../actions';
 import { store } from '../app';
-import { bestWindow, findings, periodStats, reportText, streak, timeGoalProgress, outcomeProgress, weekId, weekRange, type PeriodStats } from '../core/insights';
-import { DAY, HOUR, MIN, addDays, fmtDayLong, fmtDuration, fmtTime, startOfDay } from '../core/time';
+import { bestWindow, findings, periodStats, reportText, rotateHours, streak, timeGoalProgress, outcomeProgress, weekId, weekRange, type PeriodStats } from '../core/insights';
+import { DAY, HOUR, MIN, addDays, dayChange, fmtDayLong, fmtDuration, fmtTime, startOfDay } from '../core/time';
+import { restChecker } from '../core/activities';
+import { planFindings, planStats } from '../core/planstats';
+import { fmtEstimate } from '../core/tasks';
+import { timeByProject } from '../core/projects';
 import type { Category, ID } from '../core/types';
 import { GoalRow, goalName } from './Goals';
 import { catColor, plural } from './helpers';
@@ -38,12 +42,13 @@ export function Insights() {
   const version = s.getVersion();
   const data = useMemo(() => {
     const entries = s.entries();
-    const cur = periodStats(entries, from, to, now);
+    const rest = restChecker(s.categories());
+    const cur = periodStats(entries, from, to, now, rest);
     // A week still in progress is compared with the same stretch of last week, so it is not judged against a full one.
     const span = week && isCurrent ? Math.min(now, to) - from : to - from;
     const prevFrom = week ? addDays(from, -7) : addDays(from, -1);
-    const prev = periodStats(entries, prevFrom, week ? prevFrom + span : from, now);
-    const usual = week ? null : periodStats(entries, addDays(from, -7), from, now);
+    const prev = periodStats(entries, prevFrom, week ? prevFrom + span : from, now, rest);
+    const usual = week ? null : periodStats(entries, addDays(from, -7), from, now, rest);
     return { cur, prev, usual, partial: week && isCurrent };
   }, [version, from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,6 +93,7 @@ export function Insights() {
             <button type="button" class="icon-btn" aria-label={week ? 'Next week' : 'Next day'} disabled={isCurrent || future || to > now + (week ? 7 : 1) * DAY} onClick={() => go(1)}><Icon name="right" /></button>
             {!isCurrent && <button type="button" class="btn sm" onClick={() => ui.set({ report: { mode: report.mode, anchor: now } })}>{week ? 'This week' : 'Today'}</button>}
           </div>
+          <button type="button" class="btn sm" onClick={() => ui.set({ view: 'log' })}><Icon name="log" size={14} /> Open log</button>
           <button type="button" class="btn sm" onClick={() => void copyText(buildReport(), 'Report copied')} disabled={empty}><Icon name="copy" size={14} /> Copy report</button>
           <button type="button" class="btn sm ghost" onClick={() => void saveTextFile(`tempo-${week ? 'week' : 'day'}-${new Date(from).toISOString().slice(0, 10)}.txt`, buildReport(), 'Report saved')} disabled={empty}><Icon name="download" size={14} /> Save</button>
         </div>
@@ -102,6 +108,8 @@ export function Insights() {
         <dl class="hero-stats">
           {week ? <Stat label="Days tracked" value={`${cur.trackedDays} of ${Math.max(cur.elapsedDays, cur.trackedDays) || 7}`} /> : <Stat label="Sessions" value={String(cur.sessions)} />}
           {week && <Stat label="Sessions" value={String(cur.sessions)} />}
+          {cur.rest >= 30 * MIN && <Stat label="Awake" value={fmtDuration(cur.awake)} />}
+          {cur.rest >= 30 * MIN && <Stat label="Rest" value={fmtDuration(cur.rest)} />}
           <Stat label="Breaks" value={cur.breaks >= MIN ? fmtDuration(cur.breaks) : '–'} />
           <Stat label="Streak" value={streakN ? plural(streakN, 'day') : '–'} />
         </dl>
@@ -131,11 +139,12 @@ export function Insights() {
           </section>
 
           <section class="card panel" aria-label="Where it went">
-            <h3 class="eyebrow">Where it went</h3>
+            <h3 class="eyebrow">{cur.rest >= 30 * MIN ? 'Where your waking time went' : 'Where it went'}</h3>
             <CategoryBars cur={cur} prev={week ? prev : null} catMap={catMap} />
+            {cur.rest >= 30 * MIN && <p class="sub small rest-note">Rest, kept apart: {fmtDuration(cur.rest)}{cur.awake > 0 ? ` · ${Math.round((cur.rest / cur.total) * 100)}% of everything tracked` : ''}</p>}
             {cur.byWork.length > 0 && (
               <>
-                <h4 class="sub-h">Biggest pieces of work</h4>
+                <h4 class="sub-h">Biggest activities</h4>
                 <ul class="works">
                   {cur.byWork.slice(0, 5).map((w) => (
                     <li key={w.key}>
@@ -150,7 +159,7 @@ export function Insights() {
           </section>
 
           <section class="card panel wide-2" aria-label="Rhythm">
-            <h3 class="eyebrow">{week ? 'Rhythm of the week' : 'Rhythm of the day'}</h3>
+            <h3 class="eyebrow">{week ? 'Rhythm of the week' : 'Rhythm of the day'}{cur.rest >= 30 * MIN ? ' · awake' : ''}</h3>
             {week && <DayBars cur={cur} catMap={catMap} now={now} />}
             <HourStrip hours={cur.hours} />
           </section>
@@ -159,9 +168,94 @@ export function Insights() {
         </div>
       )}
 
+      {!future && <PlanReview from={from} to={to} week={week} isCurrent={isCurrent} now={now} />}
+      {!future && <ProjectTime from={from} to={to} now={now} />}
       <GoalsSection />
       {week && !future && <ReflectionCard key={weekId(from)} week={weekId(from)} />}
     </div>
+  );
+}
+
+/** Where the time went by project, with the share of all tracked time that belonged to a project at all. */
+function ProjectTime({ from, to, now }: { from: number; to: number; now: number }) {
+  const s = useData();
+  const rows = useMemo(() => {
+    const byId = timeByProject(s.entries(), Object.values(s.snap.tasks ?? {}), from, to, now);
+    return [...byId.entries()]
+      .map(([id, ms]) => ({ project: s.project(id), ms }))
+      .filter((r) => r.project && r.ms >= MIN)
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 6);
+  }, [s.getVersion(), from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rows.length) return null;
+  const top = rows[0].ms;
+  return (
+    <section class="card panel" aria-label="Time by project">
+      <h3 class="eyebrow">By project</h3>
+      <ul class="proj-bars">
+        {rows.map(({ project, ms }) => {
+          const p = project as NonNullable<typeof project>;
+          return (
+            <li key={p.id}>
+              <button type="button" class="link-row" onClick={() => ui.openProject(p.id)}>
+                <span class="lr-name"><i class="swatch" style={{ background: catColor(s.category(p.categoryId)) }} />{p.name}</span>
+                <span class="mono">{fmtDuration(ms)}</span>
+              </button>
+              <div class="pbar"><span style={{ width: `${Math.round((ms / top) * 100)}%` }} /></div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** How the plan went: what got done, how realistic the estimates were, and how much of the time was spent on chosen work. */
+function PlanReview({ from, to, week, isCurrent, now }: { from: number; to: number; week: boolean; isCurrent: boolean; now: number }) {
+  const s = useData();
+  const version = s.getVersion();
+  const data = useMemo(() => {
+    const tasks = Object.values(s.snap.tasks ?? {});
+    const entries = s.entries();
+    const cur = planStats(tasks, entries, from, to, now);
+    // A week in progress is compared with the same stretch of the week before, like the rest of Insights.
+    const span = week && isCurrent ? Math.min(now, to) - from : to - from;
+    const prevFrom = addDays(from, week ? -7 : -1);
+    const prev = planStats(tasks, entries, prevFrom, week ? prevFrom + span : from, now);
+    return { cur, prev };
+  }, [version, from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cur, prev } = data;
+
+  if (!cur.planned) {
+    return (
+      <section class="card panel" aria-label="Plan versus reality">
+        <h3 class="eyebrow">Plan vs. reality</h3>
+        <p class="sub">Plan a day ahead and this fills in: what you finished, how long things really took against your estimates, and how much of your time went to the work you chose.</p>
+        <button type="button" class="btn sm" onClick={() => ui.set({ view: 'plan' })}><Icon name="plan" size={14} /> Plan a day</button>
+      </section>
+    );
+  }
+
+  const finds = planFindings(cur, prev, week ? 'the week before' : 'the day before', fmtEstimate);
+  const acc = cur.accuracy;
+  const accText = acc === null ? '–' : acc > 1.1 ? `+${Math.round((acc - 1) * 100)}%` : acc < 0.9 ? `−${Math.round((1 - acc) * 100)}%` : 'On target';
+  const accSub = acc === null ? 'Needs a few tracked tasks' : acc > 1.1 ? 'took longer than planned' : acc < 0.9 ? 'took less than planned' : 'estimates match reality';
+  const share = cur.tracked >= 30 * MIN ? Math.round((cur.onPlan / cur.tracked) * 100) : null;
+
+  return (
+    <section class="card panel" aria-label="Plan versus reality">
+      <h3 class="eyebrow">Plan vs. reality</h3>
+      <dl class="pr-stats">
+        <div><dt>Finished</dt><dd>{cur.done}<span> of {cur.planned}</span></dd><dd class="sub small">{cur.rate !== null ? `${Math.round(cur.rate * 100)}% of the plan` : ''}</dd></div>
+        <div><dt>Estimates</dt><dd class={acc !== null && acc > 1.1 ? 'warn' : ''}>{accText}</dd><dd class="sub small">{accSub}</dd></div>
+        <div><dt>On plan</dt><dd>{share === null ? '–' : `${share}%`}</dd><dd class="sub small">{share === null ? 'of tracked time' : 'of tracked time was planned'}</dd></div>
+      </dl>
+      {finds.length > 0 && (
+        <ul class="finds">
+          {finds.map((f) => <li key={f.id} class={f.tone}><i aria-hidden="true" /><span>{f.text}</span></li>)}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -180,11 +274,11 @@ function HeroDelta({ week, cur, prev, usual, partial }: { week: boolean; cur: Pe
   let base: number | null = null;
   let words = '';
   if (week) {
-    if (prev.total > 0) {
+    if (prev.total >= HOUR) {
       base = prev.total;
       words = partial ? 'at this point last week' : 'than the week before';
     }
-  } else if (usual && usual.total > 0) {
+  } else if (usual && usual.total >= HOUR) {
     base = usual.total / 7;
     words = 'than your recent daily average';
   }
@@ -203,7 +297,7 @@ function CategoryBars({ cur, prev, catMap }: { cur: PeriodStats; prev: PeriodSta
   return (
     <ul class="catbars">
       {cur.byCategory.slice(0, 8).map((c) => {
-        const d = prev && prev.total > 0 ? delta(c.ms, before.get(c.categoryId) ?? 0) : null;
+        const d = prev && prev.total >= HOUR ? delta(c.ms, before.get(c.categoryId) ?? 0) : null;
         const cat = c.categoryId ? catMap.get(c.categoryId) : undefined;
         return (
           <li key={c.categoryId ?? 'none'}>
@@ -212,7 +306,7 @@ function CategoryBars({ cur, prev, catMap }: { cur: PeriodStats; prev: PeriodSta
               <span class="nm">{nameOf(catMap, c.categoryId)}</span>
               {d && <span class={`cb-delta ${d.up ? 'up' : 'down'}`} title="Compared with last week">{d.text}</span>}
               <span class="v">{fmtDuration(c.ms)}</span>
-              <span class="pc">{Math.round((c.ms / Math.max(1, cur.total)) * 100)}%</span>
+              <span class="pc">{Math.round((c.ms / Math.max(1, cur.awake)) * 100)}%</span>
             </div>
             <div class="cb-track"><span style={{ width: `${Math.max(2, (c.ms / max) * 100)}%`, background: catColor(cat) }} /></div>
           </li>
@@ -231,7 +325,7 @@ function DayBars({ cur, catMap, now }: { cur: PeriodStats; catMap: Map<ID, Categ
         const parts = [...d.byCategory.entries()].sort((a, b) => b[1] - a[1]);
         const future = d.day > now;
         return (
-          <button key={d.day} type="button" class={`dcol${d.day === startOfDay(now) ? ' today' : ''}`} disabled={future} aria-label={`${label}, ${d.ms ? fmtDuration(d.ms) : 'nothing tracked'}. Open this day.`} onClick={() => ui.set({ report: { mode: 'day', anchor: d.day + 12 * HOUR } })}>
+          <button key={d.day} type="button" class={`dcol${d.day === startOfDay(now) ? ' today' : ''}`} disabled={future} aria-label={`${label}, ${d.ms ? `${fmtDuration(d.ms)} awake` : d.rest ? 'only rest tracked' : 'nothing tracked'}. Open this day.`} onClick={() => ui.set({ report: { mode: 'day', anchor: d.day + 12 * HOUR } })}>
             <span class="dval">{d.ms ? (d.ms / HOUR).toFixed(1) : '–'}</span>
             <span class="dtrack">
               <span class="dstack" style={{ height: `${d.ms ? Math.max(4, (d.ms / max) * 100) : 0}%` }}>
@@ -247,25 +341,30 @@ function DayBars({ cur, catMap, now }: { cur: PeriodStats; catMap: Map<ID, Categ
 }
 
 function HourStrip({ hours }: { hours: number[] }) {
-  const max = Math.max(1, ...hours);
-  const win = bestWindow(hours);
-  const first = Math.max(0, hours.findIndex((v) => v > 0) - 1);
-  const lastIdx = hours.length - 1 - [...hours].reverse().findIndex((v) => v > 0);
+  // Listed from the hour the day starts, so a night owl's evening is not split across the two ends of the strip.
+  const shiftH = Math.floor(dayChange() / 60);
+  const rot = rotateHours(hours, shiftH);
+  const clock = (i: number): number => (i + shiftH) % 24;
+  const max = Math.max(1, ...rot);
+  const win = bestWindow(rot);
+  const first = Math.max(0, rot.findIndex((v) => v > 0) - 1);
+  const lastIdx = rot.length - 1 - [...rot].reverse().findIndex((v) => v > 0);
   const lo = Math.min(first, 6);
   const hi = Math.max(lastIdx + 1, 20);
-  const shown = hours.map((v, h) => ({ v, h })).filter(({ h }) => h >= lo && h <= hi);
+  const shown = rot.map((v, i) => ({ v, i })).filter(({ i }) => i >= lo && i <= hi);
+  const p = (h: number) => String(h).padStart(2, '0');
   return (
     <div class="hours">
       <h4 class="sub-h">By hour of day</h4>
-      <div class="hstrip" role="img" aria-label={win ? `Most active between ${win.start}:00 and ${win.end}:00` : 'Time by hour of the day'}>
-        {shown.map(({ v, h }) => (
-          <span key={h} class={win && h >= win.start && h < win.end ? 'best' : ''} title={`${String(h).padStart(2, '0')}:00 · ${fmtDuration(v)}`}>
+      <div class="hstrip" role="img" aria-label={win ? `Most active between ${p(clock(win.start))}:00 and ${p(clock(win.end))}:00` : 'Time by hour of the day'}>
+        {shown.map(({ v, i }) => (
+          <span key={i} class={win && i >= win.start && i < win.end ? 'best' : ''} title={`${p(clock(i))}:00 · ${fmtDuration(v)}`}>
             <i style={{ opacity: v ? 0.18 + 0.82 * (v / max) : 0.06 }} />
-            {h % 3 === 0 && <em>{String(h).padStart(2, '0')}</em>}
+            {clock(i) % 3 === 0 && <em>{p(clock(i))}</em>}
           </span>
         ))}
       </div>
-      {win && <p class="sub small">Your busiest stretch: {String(win.start).padStart(2, '0')}:00 to {String(win.end).padStart(2, '0')}:00.</p>}
+      {win && <p class="sub small">Your busiest stretch while awake: {p(clock(win.start))}:00 to {p(clock(win.end))}:00.</p>}
     </div>
   );
 }

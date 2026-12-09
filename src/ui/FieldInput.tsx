@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { store } from '../app';
 import { newId } from '../core/state';
 import { fieldOptions } from '../core/categories';
+import { fmtEstimate, parseMinutes } from '../core/tasks';
 import { valueSuggestions } from '../core/suggest';
 import type { ChecklistItem, FieldDef, FieldValue, ID } from '../core/types';
 import { Icon } from './icons';
@@ -68,9 +69,34 @@ export function FieldInput({ id, field, value, onChange, categoryId, live, autoF
       return <RatingField field={field} value={value as number | undefined} onChange={onChange} />;
     case 'date':
       return <input id={id} class="ctl" type="date" value={(value as string) ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.currentTarget.value || null)} />;
+    case 'time':
+      return <input id={id} class="ctl time-ctl" type="time" value={(value as string) ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.currentTarget.value || null)} />;
+    case 'checkbox':
+      return (
+        <label class="check-inline">
+          <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.currentTarget.checked ? true : null)} />
+          <span>{field.help || 'Yes'}</span>
+        </label>
+      );
+    case 'duration':
+      return <DurationField id={id} value={value as number | undefined} onChange={onChange} live={live} autoFocus={autoFocus} />;
+    case 'location':
+      return <TextField id={id} field={{ ...field, source: field.source ?? 'history' }} value={value as string | undefined} onChange={onChange} categoryId={categoryId} live={live} autoFocus={autoFocus} />;
     default:
       return <TextField id={id} field={field} value={value as string | undefined} onChange={onChange} categoryId={categoryId} live={live} autoFocus={autoFocus} />;
   }
+}
+
+/** A length of time typed the way people say it: "45", "1h 20m", "90m". Stored as minutes. */
+function DurationField({ id, value, onChange, live, autoFocus }: { id: string; value: number | undefined; onChange: (v: FieldValue) => void; live?: boolean; autoFocus?: boolean }) {
+  const d = useDraft<string>(value ? fmtEstimate(value) : '', (v) => onChange(parseMinutes(v)), live);
+  return (
+    <input
+      id={id} class="ctl" type="text" inputMode="text" autocomplete="off" placeholder="e.g. 45m or 1h 20m" value={d.draft} autoFocus={autoFocus}
+      onFocus={d.focus} onInput={(e) => d.set(e.currentTarget.value)} onBlur={() => d.commit()}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !live) { e.preventDefault(); d.commit(); } }}
+    />
+  );
 }
 
 function TextField({ id, field, value, onChange, categoryId, live, autoFocus, multi }: {

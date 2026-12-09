@@ -1,11 +1,19 @@
 import { goToday, shiftDay } from '../actions';
 import { dayStats, recentDays } from '../core/stats';
+import { dayObservations } from '../core/observations';
+import { estimatedMs } from '../core/provenance';
 import { MIN, atHour, dayLabel, fmtDayLong, fmtDuration, startOfDay } from '../core/time';
 import { catColor, entryName, plural } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { GoalsCard } from './Goals';
 import { TodayTasks } from './Plan';
+import { CatchUpInline } from './CatchUpInline';
+import { ContextBar } from './ContextBar';
+import { ForgottenCard } from './ForgottenCard';
+import { InboxCard } from './InboxCard';
+import { DayChangeNudge } from './DayChangeNudge';
+import { GapPanel } from './GapPanel';
 import { SmartStart, TimerCard } from './TimerCard';
 import { Timeline, addEntryDefaults } from './Timeline';
 import { ui } from './ui-state';
@@ -23,8 +31,10 @@ function DaySummary({ day }: { day: number }) {
     }),
     ...(rest > 0 ? [{ key: 'other', name: 'Other', color: 'var(--k-none)', ms: rest }] : []),
   ];
+  const noticed = dayObservations(s.entries(), s.tasks(), s.categories(), day, now);
+  const guess = estimatedMs(s.entries(), day, day + 86_400_000, now);
   const sub = st.sessions
-    ? `${plural(st.sessions, 'session')}${st.breaks >= MIN ? ` · ${fmtDuration(st.breaks)} on breaks` : ''}`
+    ? `${plural(st.sessions, 'session')}${st.breaks >= MIN ? ` · ${fmtDuration(st.breaks)} on breaks` : ''}${guess >= MIN ? ` · ${fmtDuration(guess)} estimated` : ''}`
     : 'Nothing tracked yet';
 
   return (
@@ -49,6 +59,12 @@ function DaySummary({ day }: { day: number }) {
             ))}
           </ul>
         </>
+      )}
+      {noticed.length > 0 && (
+        <div class="noticed" aria-label="Noticed">
+          <h4 class="eyebrow">Noticed</h4>
+          <ul>{noticed.map((o) => <li key={o.id}>{o.text}</li>)}</ul>
+        </div>
       )}
       {st.sessions > 0 && (
         <button type="button" class="link-btn recap-link" onClick={() => ui.set({ view: 'insights', report: { mode: 'day', anchor: day + 12 * 3_600_000 } })}>
@@ -118,7 +134,12 @@ export function Today() {
   return (
     <div class="today-grid">
       <div class="area-timer">
+        <CatchUpInline />
         <TimerCard />
+        <ContextBar />
+        <ForgottenCard />
+        <InboxCard />
+        <DayChangeNudge />
         <SmartStart />
         <TodayTasks />
       </div>
@@ -145,11 +166,15 @@ export function Today() {
                 Back to today
               </button>
             )}
+            <button type="button" class="btn sm" onClick={() => ui.openReconstruct(day)} title="Describe what happened and get a proposed timeline">
+              <Icon name="clock" size={14} /> Recall day
+            </button>
             <button type="button" class="btn sm" onClick={() => ui.openNew(draft)}>
               <Icon name="plus" size={14} /> Add entry
             </button>
           </div>
         </header>
+        <GapPanel day={day} />
         <Timeline />
       </section>
     </div>

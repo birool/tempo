@@ -1,10 +1,22 @@
-import type { Entry, FieldData, Goal, ID, Task } from '../core/types';
+import type { Entry, FieldData, Goal, ID, Project, Task } from '../core/types';
 import { addDays, startOfDay } from '../core/time';
 import { dayKey } from '../core/tasks';
+import type { StartInput } from '../core/state';
+import type { VoiceIntent } from '../core/voice';
+
+/** The voice card: listening, or showing what was understood, or saying why not. */
+export interface VoiceView {
+  phase: 'listening' | 'heard' | 'error';
+  text: string;
+  intent?: VoiceIntent;
+  error?: string;
+  /** When a clear command will run by itself, if the person does nothing. */
+  runAt?: number;
+}
 
 /** View state that is not data: which screen, which day, which dialog. Never persisted to the cloud. */
 
-export type View = 'today' | 'plan' | 'log' | 'insights';
+export type View = 'today' | 'plan' | 'projects' | 'log' | 'insights';
 
 export interface SheetDraft {
   start: number;
@@ -41,10 +53,21 @@ export interface UiState {
   taskEditor: { id: ID | 'new'; preset?: Partial<Task> } | null;
   /** The day the Plan screen is showing, as YYYY-MM-DD. Starts on tomorrow: plan one day ahead. */
   planDay: string;
+  /** The project shown in full on the Projects screen. Null shows the list. */
+  projectOpen: ID | null;
+  /** The project editor: which project (`new` starts a blank one). */
+  projectEditor: { id: ID | 'new'; preset?: Partial<Project> } | null;
   /** Phones can't hover, so rearranging the plan is a mode: while it is on, tasks show up and down arrows. */
   reorder: boolean;
   /** Which period the Insights screen shows. */
   report: { mode: 'week' | 'day'; anchor: number };
+  /** The day-recall dialog: which day, and an optional first line of text. `n` restarts it. */
+  reconstruct: { day: number; text?: string; n: number } | null;
+  /** The catch-up sheet for a timer that was left running, and what the person was starting when it opened (if anything). */
+  catchUp: { entryId: string; pending: StartInput | null; n: number } | null;
+  /** The "My day and activities" dialog and the tab it opened on. */
+  voice: VoiceView | null;
+  myDay: { tab: 'day' | 'activities' | 'data'; n: number } | null;
   toast: Toast | null;
   dark: boolean;
 }
@@ -53,7 +76,7 @@ type Listener = () => void;
 
 class UiStore {
   state: UiState = {
-    view: 'today', day: startOfDay(Date.now()), palette: false, sheet: null, focus: false, shortcuts: false, catEditor: null, goalEditor: null, taskEditor: null, planDay: dayKey(addDays(Date.now(), 1)), reorder: false, report: { mode: 'week', anchor: Date.now() }, toast: null, dark: false,
+    view: 'today', day: startOfDay(Date.now()), palette: false, sheet: null, focus: false, shortcuts: false, catEditor: null, goalEditor: null, taskEditor: null, planDay: dayKey(addDays(Date.now(), 1)), projectOpen: null, projectEditor: null, reorder: false, report: { mode: 'week', anchor: Date.now() }, reconstruct: null, catchUp: null, voice: null, myDay: null, toast: null, dark: false,
   };
   private listeners = new Set<Listener>();
   private toastTimer = 0;
@@ -94,6 +117,21 @@ class UiStore {
   }
   openTask(id: ID | 'new' = 'new', preset?: Partial<Task>): void {
     this.set({ taskEditor: { id, preset }, palette: false });
+  }
+  openProject(id: ID | null): void {
+    this.set({ view: 'projects', projectOpen: id, palette: false });
+  }
+  openProjectEditor(id: ID | 'new' = 'new', preset?: Partial<Project>): void {
+    this.set({ projectEditor: { id, preset }, palette: false });
+  }
+  openCatchUp(entryId: string, pending: StartInput | null = null): void {
+    this.set({ catchUp: { entryId, pending, n: Date.now() }, palette: false, view: 'today', day: startOfDay(Date.now()) });
+  }
+  openReconstruct(day = this.state.day, text?: string): void {
+    this.set({ reconstruct: { day, text, n: Date.now() }, palette: false });
+  }
+  openMyDay(tab: 'day' | 'activities' | 'data' = 'day'): void {
+    this.set({ myDay: { tab, n: Date.now() }, palette: false });
   }
   closeSheet(): void {
     this.set({ sheet: null });

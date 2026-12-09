@@ -31,6 +31,8 @@ function Row({ e, now }: { e: Entry; now: number }) {
           {name}
           {running && <span class="badge">Running</span>}
           {e.source === 'sample' && <span class="badge muted">Sample</span>}
+          {e.certainty === 'estimated' && <span class="badge muted" title="A best guess">Estimated</span>}
+          {e.certainty !== 'estimated' && e.corrected && <span class="badge muted" title="Times edited after tracking">Edited</span>}
         </span>
         <span class="row-meta">
           {cat && <span>{cat.name}</span>}

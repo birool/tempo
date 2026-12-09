@@ -346,8 +346,25 @@ type SyncEntityType =
   | "goal"
   | "reflection"
   | "task"
+  | "project"
   | "preferences";
 
+/** The table each synced record type lives in, and the column that identifies one record. */
+function tableFor(type: SyncEntityType): string {
+  switch (type) {
+    case "entry": return "entries";
+    case "category": return "categories";
+    case "goal": return "goals";
+    case "reflection": return "reflections";
+    case "task": return "tasks";
+    case "project": return "projects";
+    default: return "preferences";
+  }
+}
+
+function keyColumnFor(type: SyncEntityType): string {
+  return type === "reflection" ? "week" : "id";
+}
 
 interface SyncChange {
   type: SyncEntityType;
@@ -391,6 +408,7 @@ function validSyncChange(value: unknown): value is SyncChange {
     "goal",
     "reflection",
     "task",
+    "project",
     "preferences",
   ];
 
@@ -503,83 +521,13 @@ async function pushSync(
         break;
       }
 
-      case "task": {
-        const plannedDate =
-            typeof change.payload.plannedDate === "string"
-            ? change.payload.plannedDate
-            : null;
-
-        const dueDate =
-            typeof change.payload.dueDate === "string"
-            ? change.payload.dueDate
-            : null;
-
-        const status = ["inbox", "planned", "done", "cancelled"].includes(
-            String(change.payload.status),
-        )
-            ? String(change.payload.status)
-            : "inbox";
-
-        const priority =
-            Number.isInteger(change.payload.priority) &&
-            Number(change.payload.priority) >= 0 &&
-            Number(change.payload.priority) <= 2
-            ? Number(change.payload.priority)
-            : 0;
-
-        const sortOrder =
-            typeof change.payload.sortOrder === "number" &&
-            Number.isFinite(change.payload.sortOrder)
-            ? change.payload.sortOrder
-            : 0;
-
-        result = await env.TEMPO_DB
-            .prepare(`
-            INSERT INTO tasks (
-                user_id, id, version, updated_at, deleted_at,
-                planned_date, due_date, status, priority, sort_order, payload
-            )
-            VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id, id) DO UPDATE SET
-                version = tasks.version + 1,
-                updated_at = excluded.updated_at,
-                deleted_at = excluded.deleted_at,
-                planned_date = excluded.planned_date,
-                due_date = excluded.due_date,
-                status = excluded.status,
-                priority = excluded.priority,
-                sort_order = excluded.sort_order,
-                payload = excluded.payload
-            WHERE tasks.version = ?
-            RETURNING version
-            `)
-            .bind(
-            userId,
-            change.id,
-            now,
-            deletedAt,
-            plannedDate,
-            dueDate,
-            status,
-            priority,
-            sortOrder,
-            payload,
-            change.baseVersion,
-            )
-            .first<{ version: number }>();
-
-        break;
-        }
-
-
       case "category":
       case "goal":
-      case "reflection": {
-        const table =
-          change.type === "category" ? "categories" :
-          change.type === "goal" ? "goals" : "reflections";
-
-        const keyColumn = change.type === "reflection" ? "week" : "id";
+      case "reflection":
+      case "task":
+      case "project": {
+        const table = tableFor(change.type);
+        const keyColumn = keyColumnFor(change.type);
 
         result = await env.TEMPO_DB
           .prepare(`
@@ -646,14 +594,8 @@ async function pushSync(
 
         currentVersion = current?.version ?? 0;
       } else {
-        const table =
-            change.type === "entry" ? "entries" :
-            change.type === "category" ? "categories" :
-            change.type === "goal" ? "goals" :
-            change.type === "task" ? "tasks" :
-            "reflections";
-
-        const keyColumn = change.type === "reflection" ? "week" : "id";
+        const table = tableFor(change.type);
+        const keyColumn = keyColumnFor(change.type);
 
         const current = await env.TEMPO_DB
           .prepare(`
@@ -753,15 +695,8 @@ async function pullSync(
         };
       }
 
-      const table =
-        change.entity_type === "entry" ? "entries" :
-        change.entity_type === "category" ? "categories" :
-        change.entity_type === "goal" ? "goals" :
-        change.entity_type === "task" ? "tasks" :
-            "reflections";
-
-      const keyColumn =
-        change.entity_type === "reflection" ? "week" : "id";
+      const table = tableFor(change.entity_type);
+      const keyColumn = keyColumnFor(change.entity_type);
 
       const extraColumns =
         change.entity_type === "entry"

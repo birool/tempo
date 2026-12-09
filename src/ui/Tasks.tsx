@@ -6,8 +6,8 @@ import {
 import { store } from '../app';
 import { newId } from '../core/state';
 import {
-  addDaysKey, fmtEstimate, fmtPlanDay, isDayKey, makeTask, overdueTasks, parseMinutes, parseTask, PRIORITY_LABEL, REPEAT_LABEL,
-  spentByTask, subtaskProgress, todayKey, tomorrowKey,
+  addDaysKey, fmtClock, fmtEstimate, fmtPlanDay, isDayKey, makeTask, overdueTasks, parseMinutes, parseTask, PRIORITY_LABEL, REPEAT_LABEL,
+  spentByTask, subtaskProgress, taskHint, todayKey, tomorrowKey,
 } from '../core/tasks';
 import { MIN, fmtDuration } from '../core/time';
 import type { Repeat, Task, TaskPriority } from '../core/types';
@@ -16,7 +16,11 @@ import { useModal } from './dialog';
 import { catColor, plural } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
+import { ProjectCombo } from './ProjectCombo';
+import { TaskFieldsEditor } from './TaskFieldsEditor';
+import { tidyTaskFields } from '../core/fields';
 import { MOD } from './TimerCard';
+import { useSwipe } from './swipe';
 import { ui } from './ui-state';
 
 /* ---------- one task ---------- */
@@ -34,22 +38,35 @@ interface RowProps {
   /** Where the arrow button sends the task. */
   moveTo?: { key: string | null; label: string };
   readonly?: boolean;
+  /** Not a sequence you arrange (a project's tasks span many days): no dragging or arrows. */
+  flat?: boolean;
+  /** Show which day the task is planned for. */
+  showDay?: boolean;
+  /** Leave out the project chip, because the whole list is one project. */
+  hideProject?: boolean;
   dropMark: '' | 'before' | 'after';
   onDragStart: () => void;
   onDragEnd: () => void;
   onDragOver: (e: DragEvent) => void;
 }
 
-function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMark, onDragStart, onDragEnd, onDragOver }: RowProps) {
+function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, flat, showDay, hideProject, dropMark, onDragStart, onDragEnd, onDragOver }: RowProps) {
   const [steps, setSteps] = useState(false);
   const cat = store.category(task.categoryId);
+  const project = hideProject ? undefined : store.project(task.projectId);
   const sub = subtaskProgress(task);
   const est = task.estimate;
   const showTime = spent >= MIN || tracking;
   const overEstimate = !!est && spent > est * MIN;
+  // Phones: swipe right to tick it off, left to move it on. The buttons do the same for everyone else.
+  const canMove = !!moveTo && moveTo.key !== task.day && !readonly && !task.done;
+  const sw = useSwipe(
+    !readonly && !task.done ? () => { completeTask(task.id); ui.toast('Marked done', { label: 'Undo', run: () => completeTask(task.id) }); } : undefined,
+    canMove ? () => moveTask(task.id, (moveTo as NonNullable<typeof moveTo>).key) : undefined,
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!e.altKey || readonly || task.done || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    if (!e.altKey || readonly || flat || task.done || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
     nudgeTask(list, task.id, e.key === 'ArrowUp' ? -1 : 1);
     // Moving the row can drop focus in some browsers, so put it back.
@@ -58,8 +75,9 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMar
 
   return (
     <li
-      class={`task${task.done ? ' done' : ''}${tracking ? ' tracking' : ''}${dropMark ? ` drop-${dropMark}` : ''}`}
-      draggable={!readonly && !task.done}
+      class={`task${sw.active ? ' swiping-row' : ''}${task.done ? ' done' : ''}${tracking ? ' tracking' : ''}${dropMark ? ` drop-${dropMark}` : ''}`}
+      draggable={!readonly && !flat && !task.done}
+      {...sw.bind}
       onDragStart={(e: DragEvent) => {
         dragged = task.id;
         e.dataTransfer?.setData('text/plain', task.id);
@@ -72,7 +90,13 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMar
       }}
       onDragOver={onDragOver}
     >
-      <div class="task-line">
+      {sw.active && (
+        <>
+          <span class={`swipe-hint r${sw.ready === 'right' ? ' ready' : ''}`} aria-hidden="true"><Icon name="check" size={14} /> Done</span>
+          {canMove && <span class={`swipe-hint l${sw.ready === 'left' ? ' ready' : ''}`} aria-hidden="true">{(moveTo as NonNullable<typeof moveTo>).label} <Icon name="right" size={14} /></span>}
+        </>
+      )}
+      <div class={`task-line${sw.active ? ' swiping' : ''}`} style={sw.active ? { transform: `translateX(${sw.dx}px)` } : undefined}>
         <button
           type="button" class="tcheck" role="checkbox" aria-checked={task.done}
           aria-label={`${task.done ? 'Reopen' : 'Mark done'}: ${task.title}`} onClick={() => completeTask(task.id)}
@@ -82,6 +106,9 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMar
         <button type="button" class="task-main" id={`task-main-${task.id}`} onClick={() => ui.openTask(task.id)} onKeyDown={onKeyDown}>
           <span class="task-title">{task.title}</span>
           <span class="task-meta">
+            {showDay && <span class={`tm day${task.day ? '' : ' none'}`}>{task.day ? fmtPlanDay(task.day, Date.now()) : 'No day'}</span>}
+            {task.at && <span class="tm time">{fmtClock(task.at)}</span>}
+            {project && <span class="tm proj"><Icon name="folder" size={12} />{project.name}</span>}
             {cat && (
               <span class="tm"><span class="swatch" style={{ background: catColor(cat) }} />{cat.name}</span>
             )}
@@ -108,9 +135,9 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMar
         )}
         {!readonly && !task.done && (
           <span class="task-actions">
-            <button type="button" class="mini hov" aria-label="Move up" title="Move up (Alt ↑)" disabled={index === 0} onClick={() => nudgeTask(list, task.id, -1)}><Icon name="up" size={14} /></button>
-            <button type="button" class="mini hov" aria-label="Move down" title="Move down (Alt ↓)" disabled={index === list.length - 1} onClick={() => nudgeTask(list, task.id, 1)}><Icon name="down" size={14} /></button>
-            {moveTo && (
+            {!flat && <button type="button" class="mini hov" aria-label="Move up" title="Move up (Alt ↑)" disabled={index === 0} onClick={() => nudgeTask(list, task.id, -1)}><Icon name="up" size={14} /></button>}
+            {!flat && <button type="button" class="mini hov" aria-label="Move down" title="Move down (Alt ↓)" disabled={index === list.length - 1} onClick={() => nudgeTask(list, task.id, 1)}><Icon name="down" size={14} /></button>}
+            {moveTo && moveTo.key !== task.day && (
               <button type="button" class="mini hov hide-xs" aria-label={`Move to ${moveTo.label}`} title={`Move to ${moveTo.label}`} onClick={() => moveTask(task.id, moveTo.key)}><Icon name="right" size={14} /></button>
             )}
             {tracking ? (
@@ -139,13 +166,17 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, dropMar
 
 /* ---------- a list of tasks: ordered, draggable between lists ---------- */
 
-export function TaskList({ day, tasks, moveTo, readonly, empty }: {
+export function TaskList({ day, tasks, moveTo, readonly, flat, showDay, hideProject, empty }: {
   day: string | null;
   tasks: Task[];
   moveTo?: { key: string | null; label: string };
   readonly?: boolean;
+  flat?: boolean;
+  showDay?: boolean;
+  hideProject?: boolean;
   empty?: ComponentChildren;
 }) {
+  const locked = !!readonly || !!flat;
   const s = useData();
   const now = useNow(30_000);
   const spent = useMemo(() => spentByTask(s.entries(), now), [s.getVersion(), Math.floor(now / MIN)]);
@@ -161,9 +192,9 @@ export function TaskList({ day, tasks, moveTo, readonly, empty }: {
 
   return (
     <div
-      class={`task-list${from ? ' dragging' : ''}${reorder && !readonly ? ' reordering' : ''}`}
+      class={`task-list${from ? ' dragging' : ''}${reorder && !locked ? ' reordering' : ''}`}
       onDragOver={(e: DragEvent) => {
-        if (readonly || !dragged) return;
+        if (locked || !dragged) return;
         e.preventDefault();
         setOver((cur) => (cur === null ? tasks.length : cur));
       }}
@@ -172,7 +203,7 @@ export function TaskList({ day, tasks, moveTo, readonly, empty }: {
         if (!next || !(e.currentTarget as HTMLElement).contains(next)) setOver(null);
       }}
       onDrop={(e: DragEvent) => {
-        if (readonly || !dragged) return;
+        if (locked || !dragged) return;
         e.preventDefault();
         const id = dragged;
         const at = over ?? tasks.length;
@@ -185,11 +216,11 @@ export function TaskList({ day, tasks, moveTo, readonly, empty }: {
         {tasks.map((t, i) => (
           <TaskRow
             key={t.id} task={t} list={tasks} index={i} spent={spent.get(t.id) ?? 0} tracking={trackedId === t.id}
-            moveTo={moveTo} readonly={readonly}
+            moveTo={moveTo} readonly={readonly} flat={flat} showDay={showDay} hideProject={hideProject}
             dropMark={over === i ? 'before' : over === tasks.length && i === tasks.length - 1 ? 'after' : ''}
             onDragStart={() => setFrom(t.id)} onDragEnd={reset}
             onDragOver={(e: DragEvent) => {
-              if (readonly || !dragged) return;
+              if (locked || !dragged) return;
               e.preventDefault();
               e.stopPropagation();
               const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -205,7 +236,7 @@ export function TaskList({ day, tasks, moveTo, readonly, empty }: {
 
 /* ---------- adding a task in one line ---------- */
 
-export function QuickAdd({ day, placeholder, label, focusEvent, compact }: {
+export function QuickAdd({ day, placeholder, label, focusEvent, compact, projectId: inProject }: {
   /** The day this list is for. Text like "friday" in the line overrides it. */
   day: string | null;
   placeholder?: string;
@@ -213,14 +244,26 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact }: {
   /** Listen for this window event and focus the field (the keyboard shortcut). */
   focusEvent?: boolean;
   compact?: boolean;
+  /** Every task added here belongs to this project (unless the line says +other). */
+  projectId?: string | null;
 }) {
   const s = useData();
   const now = useNow(60_000);
   const [text, setText] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
-  const parsed = useMemo(() => parseTask(text, s.categories(), now, day), [text, day, s.getVersion(), Math.floor(now / MIN)]);
-  const cat = s.category(parsed.categoryId);
+  const parsed = useMemo(() => parseTask(text, s.categories(), now, day, s.projects()), [text, day, s.getVersion(), Math.floor(now / MIN)]);
+  // A task with the same name as an earlier one borrows its usual length and category, so a repeat costs one line.
+  const hint = useMemo(
+    () => (parsed.title ? taskHint(parsed.title, s.tasks(), spentByTask(s.entries(), now)) : null),
+    [parsed.title, s.getVersion(), Math.floor(now / MIN)],
+  );
+  const estimate = parsed.estimate ?? hint?.estimate ?? null;
+  const projectId = parsed.projectId ?? (parsed.newProject ? null : inProject ?? null);
+  const project = s.project(projectId);
+  // A category named in the line wins, then the project's own, then what earlier tasks of this name used.
+  const categoryId = parsed.categoryId ?? project?.categoryId ?? hint?.categoryId ?? null;
+  const cat = s.category(categoryId);
 
   useEffect(() => {
     if (!focusEvent) return;
@@ -232,8 +275,8 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact }: {
   const submit = () => {
     if (!parsed.title) return;
     const t = addTask({
-      title: parsed.title, categoryId: parsed.categoryId, tags: parsed.tags, day: parsed.day, estimate: parsed.estimate,
-      priority: parsed.priority, repeat: parsed.repeat,
+      title: parsed.title, categoryId, tags: parsed.tags, day: parsed.day, estimate, at: parsed.at,
+      priority: parsed.priority, repeat: parsed.repeat, projectId, newProject: parsed.newProject,
     });
     if (!t) return;
     setText('');
@@ -241,8 +284,11 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact }: {
   };
 
   const chips: string[] = [];
-  if (parsed.estimate) chips.push(fmtEstimate(parsed.estimate));
+  if (parsed.at) chips.push(fmtClock(parsed.at));
+  if (estimate) chips.push(parsed.estimate ? fmtEstimate(estimate) : `${fmtEstimate(estimate)} (usual)`);
   if (parsed.priority) chips.push(PRIORITY_LABEL[parsed.priority]);
+  if (project && !inProject) chips.push(`+${project.name}`);
+  if (parsed.newProject) chips.push(`New project “${parsed.newProject}”`);
   if (cat) chips.push(cat.name);
   if (parsed.tags.length) chips.push(parsed.tags.map((t) => `#${t}`).join(' '));
   if (parsed.repeat) chips.push(REPEAT_LABEL[parsed.repeat].toLowerCase());
@@ -313,16 +359,22 @@ export function Rollover() {
 
 /* ---------- what a running timer is for ---------- */
 
-export function LinkedTask({ taskId }: { taskId: string | undefined }) {
+export function LinkedTask({ taskId, projectId }: { taskId: string | undefined; projectId?: string }) {
   const s = useData();
   const t = taskId ? s.snap.tasks?.[taskId] : undefined;
-  if (!t || t.deleted) return null;
+  const task = t && !t.deleted ? t : undefined;
+  const project = s.project(projectId ?? task?.projectId);
+  if (!task && !project) return null;
   return (
     <div class="linked-task">
-      <Icon name="plan" size={14} />
-      <span class="lt-text">For <strong>{t.title}</strong></span>
-      {!t.done && <button type="button" class="link-btn" onClick={() => completeTask(t.id)}>Mark done</button>}
-      <button type="button" class="link-btn" onClick={() => ui.openTask(t.id)}>Open</button>
+      {task ? <Icon name="plan" size={14} /> : <Icon name="folder" size={14} />}
+      <span class="lt-text">
+        {task && <>For <strong>{task.title}</strong></>}
+        {task && project && ' · '}
+        {project && <button type="button" class="link-btn proj-link" onClick={() => ui.openProject(project.id)}>{project.name}</button>}
+      </span>
+      {task && !task.done && <button type="button" class="link-btn" onClick={() => completeTask(task.id)}>Mark done</button>}
+      {task && <button type="button" class="link-btn" onClick={() => ui.openTask(task.id)}>Open</button>}
     </div>
   );
 }
@@ -336,6 +388,7 @@ export function TaskEditor() {
 }
 
 const ESTIMATES = [15, 30, 45, 60, 90, 120];
+const TIMES: [string, string][] = [['Morning', '09:00'], ['Midday', '12:00'], ['Afternoon', '15:00'], ['Evening', '19:00']];
 
 function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> } }) {
   const s = useData();
@@ -359,6 +412,14 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
   const spent = existing ? spentByTask(s.entries(), now).get(existing.id) ?? 0 : 0;
   const sessions = existing ? s.entries().filter((e) => e.taskId === existing.id).length : 0;
 
+  /** A start time belongs to a day, so choosing one puts an inbox task on today. */
+  const setAt = (at: string | undefined) =>
+    setT((x) => {
+      const { at: _drop, ...rest } = x;
+      void _drop;
+      return at ? { ...rest, at, day: x.day ?? today } : rest;
+    });
+
   const setEstimateText = (text: string) => {
     setEstText(text);
     patch({ estimate: parseMinutes(text) });
@@ -375,7 +436,10 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
     if (!t.title.trim()) return setError('Give the task a name.');
     if (estText.trim() && parseMinutes(estText) === null) return setError('Estimate looks like 45m or 1h 30m.');
     const pending = stepText.trim() ? [...t.subtasks, { id: newId(), text: stepText.trim(), done: false }] : t.subtasks;
-    saveTaskEdit({ ...t, subtasks: pending });
+    const fields = tidyTaskFields(t.fields, store.category(t.categoryId));
+    const { fields: _f, ...base } = t;
+    void _f;
+    saveTaskEdit({ ...base, ...(fields ? { fields } : {}), subtasks: pending });
     ui.toast(existing ? 'Task saved' : `Added to ${fmtPlanDay(t.day, Date.now())}`);
     close();
   };
@@ -417,6 +481,16 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
         </div>
 
         <div class="field">
+          <label id="task-at-l">Start time <span class="opt-note">optional</span></label>
+          <div class="seg" role="group" aria-labelledby="task-at-l">
+            {TIMES.map(([label, hhmm]) => (
+              <button key={hhmm} type="button" class={`seg-btn${t.at === hhmm ? ' on' : ''}`} aria-pressed={t.at === hhmm} onClick={() => setAt(t.at === hhmm ? undefined : hhmm)}>{label} <span class="seg-sub">{fmtClock(hhmm)}</span></button>
+            ))}
+            <input class="ctl time-ctl" type="time" step={300} aria-label="Pick a start time" value={t.at ?? ''} onInput={(e) => setAt(e.currentTarget.value || undefined)} />
+          </div>
+        </div>
+
+        <div class="field">
           <label for="task-est">How long <span class="opt-note">optional</span></label>
           <div class="seg">
             {ESTIMATES.map((min) => (
@@ -426,6 +500,23 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
           </div>
           {existing && spent >= MIN && <p class="hint">{fmtDuration(spent)} tracked so far across {plural(sessions, 'session')}.</p>}
         </div>
+
+       <ProjectCombo
+        id="task-project"
+        value={t.projectId ?? null}
+        onChange={(id) => setT((x) => {
+          const { projectId: _drop, ...rest } = x;
+          void _drop;
+
+          // Joining a project also adopts its first area, unless the task already has one.
+          const project = id ? store.project(id) : undefined;
+          const cat = project?.categoryIds?.[0] ?? project?.categoryId ?? null;
+
+          return id
+            ? { ...rest, projectId: id, categoryId: x.categoryId ?? cat }
+            : rest;
+        })}
+      />
 
         <div class="grid2">
           <div class="field">
@@ -444,6 +535,8 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
             </select>
           </div>
         </div>
+
+        <TaskFieldsEditor category={store.category(t.categoryId) } value={t.fields} onChange={(fields) => patch({ fields })} />
 
         <div class="field">
           <label for="task-steps">Steps <span class="opt-note">optional</span></label>

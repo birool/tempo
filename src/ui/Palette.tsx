@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addTask, exportData, planTomorrow, repeatEntry, runCapture, startCategory, stopTimer, togglePause } from '../actions';
+import { addProject, addTask, captureToInbox, clearSampleDay, exportData, planTomorrow, repeatEntry, runCapture, startCategory, stopTimer, togglePause } from '../actions';
 import type { Store } from '../core/state';
 import { parseCapture, type ParsedCapture } from '../core/parse';
 import { fmtPlanDay, parseTask, todayKey } from '../core/tasks';
+import { matchProject } from '../core/projects';
 import { findOverlaps, fmtDuration, fmtTime, fmtWhen, isPaused } from '../core/time';
 import { catColor, entryName } from './helpers';
 import { useData, useNow, useUi } from './hooks';
@@ -11,6 +12,7 @@ import { useModal } from './dialog';
 import { toggleTheme } from './theme';
 import { addEntryDefaults } from './Timeline';
 import { ui } from './ui-state';
+import { openVoice } from './voice';
 
 /**
  * The capture bar. Type a sentence ("reading Atomic Habits 45m ago #book") and the
@@ -67,29 +69,36 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
   const items: Item[] = [];
 
   if (q) {
-    const p = parseCapture(q, s.categories(), now);
+    // "+project" ties a timer to a project. It is only taken out of the text when it names a real one.
+    const pm = /(^|\s)\+(?:"([^"]+)"|([\p{L}\p{N}_-]+))/u.exec(q);
+    const proj = pm ? matchProject(pm[2] ?? pm[3], s.projects()) : null;
+    const timerText = pm && proj ? q.replace(pm[0], pm[1]).trim() : q;
+    const p = parseCapture(timerText, s.categories(), now);
     const d = describeCapture(p, s, now);
     const timer: Item = {
       id: 'capture', group: 'Capture', label: d.label, sub: d.sub, icon: p.kind === 'log' ? 'clock' : 'play', warn: d.warn,
-      swatch: catColor(s.category(p.categoryId)), run: go(() => runCapture(p)),
+      swatch: catColor(s.category(p.categoryId)), run: go(() => runCapture(p, proj?.id)),
     };
+    if (proj) timer.sub = `${d.sub ? d.sub + ' · ' : ''}+${proj.name}`;
 
     // The same line can also become a task. Starting it with “todo” (or “+”) makes the task the first choice.
     const wantsTask = /^(todo|to-do|task|\+)\s*:?\s+/i.test(q);
-    const task = parseTask(q.replace(/^(todo|to-do|task|\+)\s*:?\s+/i, ''), s.categories(), now, null);
+    const task = parseTask(q.replace(/^(todo|to-do|task|\+)\s*:?\s+/i, ''), s.categories(), now, null, s.projects());
     const taskItem: Item | null = task.title
       ? {
           id: 'task', group: 'Capture', label: `Add task “${task.title}”`, icon: 'plan',
           sub: [task.dayGiven ? fmtPlanDay(task.day, now) : 'Inbox', ...task.understood.filter((u) => u !== fmtPlanDay(task.day, now))].join(' · '),
           swatch: catColor(s.category(task.categoryId)),
           run: go(() => {
-            const t = addTask({ title: task.title, categoryId: task.categoryId, tags: task.tags, day: task.day, estimate: task.estimate, priority: task.priority, repeat: task.repeat });
+            const t = addTask({ title: task.title, categoryId: task.categoryId, tags: task.tags, day: task.day, estimate: task.estimate, at: task.at, priority: task.priority, repeat: task.repeat, projectId: task.projectId, newProject: task.newProject });
             if (t) ui.toast(`Added to ${fmtPlanDay(t.day, Date.now())}`, { label: 'View', run: () => ui.set({ view: 'plan', ...(t.day ? { planDay: t.day } : {}) }) });
           }),
         }
       : null;
+    const remember: Item = { id: 'inbox', group: 'Capture', label: `Remember “${q}” for later`, sub: 'Saved to your inbox. Place it in your day when you know when', icon: 'plus', run: go(() => { captureToInbox(q, 'earlier'); }) };
     if (wantsTask && taskItem) items.push(taskItem, timer);
     else items.push(timer, ...(taskItem ? [taskItem] : []));
+    items.push(remember);
   }
 
   const commands: Item[] = [];
@@ -101,21 +110,29 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
   commands.push(
     { id: 'today', group: 'Go to', label: 'Today', icon: 'today', run: go(() => ui.set({ view: 'today' })) },
     { id: 'plan', group: 'Go to', label: 'Plan', icon: 'plan', run: go(() => ui.set({ view: 'plan' })) },
+    { id: 'projects', group: 'Go to', label: 'Projects', icon: 'folder', run: go(() => ui.openProject(null)) },
+    { id: 'newproject', group: 'Actions', label: q ? `New project “${q.replace(/^(project|proj)\s+/i, '')}”` : 'New project…', icon: 'folder', run: go(() => { const n = q.replace(/^(project|proj)\s+/i, '').trim(); if (n) { const p = addProject(n); if (p) ui.openProject(p.id); } else ui.openProjectEditor('new'); }) },
+    ...s.projects().filter((p) => p.status !== 'done').map((p) => ({ id: `proj-${p.id}`, group: 'Projects', label: p.name, icon: 'folder' as const, swatch: catColor(s.category(p.categoryId)), run: go(() => ui.openProject(p.id)) })),
     { id: 'tomorrow', group: 'Actions', label: 'Plan tomorrow', icon: 'plan', run: go(planTomorrow) },
     { id: 'newtask', group: 'Actions', label: 'New task…', icon: 'plus', run: go(() => ui.openTask('new', { day: todayKey(now) })) },
     { id: 'log', group: 'Go to', label: 'Log', icon: 'log', run: go(() => ui.set({ view: 'log' })) },
+    { id: 'recall', group: 'Actions', label: q ? `Recall my day: “${q}”` : 'Recall my day…', sub: 'Describe what happened and get a proposed timeline', icon: 'clock', run: go(() => ui.openReconstruct(ui.state.day, q || undefined)) },
     { id: 'add', group: 'Actions', label: 'Add an entry by hand', icon: 'plus', run: go(() => ui.openNew(addEntryDefaults(now))) },
     { id: 'insights', group: 'Go to', label: 'Insights', icon: 'chart', run: go(() => ui.set({ view: 'insights' })) },
     { id: 'week', group: 'Go to', label: 'This week in review', icon: 'chart', run: go(() => ui.set({ view: 'insights', report: { mode: 'week', anchor: Date.now() } })) },
     { id: 'goal', group: 'Actions', label: 'New goal…', icon: 'target', run: go(() => ui.openGoal('new')) },
+    { id: 'voice', group: 'Actions', label: 'Say what I’m doing', sub: 'Speak or type: “start reading”, “pause”, “I’m done”', icon: 'mic', run: go(() => openVoice()) },
+    { id: 'myday', group: 'Actions', label: 'When my day starts…', sub: 'For late nights: let the small hours belong to the evening before', icon: 'moon', run: go(() => ui.openMyDay('day')) },
+    { id: 'acts', group: 'Actions', label: 'Activity library', sub: 'Name what you do often: spellings, category, usual length, rest', icon: 'tune', run: go(() => ui.openMyDay('activities')) },
     { id: 'cats', group: 'Actions', label: 'Manage categories and fields', icon: 'tune', run: go(() => ui.openCategories(running?.categoryId ?? 'new')) },
     { id: 'newcat', group: 'Actions', label: 'New category…', icon: 'plus', run: go(() => ui.openCategories('new')) },
     { id: 'theme', group: 'Actions', label: ui.state.dark ? 'Switch to light theme' : 'Switch to dark theme', icon: ui.state.dark ? 'sun' : 'moon', run: go(toggleTheme) },
+    { id: 'backup', group: 'Actions', label: 'Back up or restore my data…', sub: 'Save everything to a file, or bring a file in safely', icon: 'download', run: go(() => ui.openMyDay('data')) },
     { id: 'csv', group: 'Actions', label: 'Export as CSV', icon: 'download', run: go(() => void exportData('csv')) },
-    { id: 'json', group: 'Actions', label: 'Export as JSON', icon: 'download', run: go(() => void exportData('json')) },
+    { id: 'json', group: 'Actions', label: 'Save a backup (JSON)', icon: 'download', run: go(() => void exportData('json')) },
     { id: 'keys', group: 'Actions', label: 'Keyboard shortcuts', icon: 'keyboard', run: go(() => ui.set({ shortcuts: true })) },
   );
-  if (s.hasSamples()) commands.push({ id: 'sample', group: 'Actions', label: 'Clear sample day', icon: 'trash', run: go(() => s.clearSample(Date.now())) });
+  if (s.hasSamples()) commands.push({ id: 'sample', group: 'Actions', label: 'Clear sample day', icon: 'trash', run: go(() => clearSampleDay()) });
 
   if (!q) {
     const last = new Map<string, number>();
