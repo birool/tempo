@@ -9,7 +9,7 @@ const csvCell = (v: unknown): string => {
 
 export function toCsv(snap: Snapshot, now: number): string {
   const cats = snap.categories;
-  const head = ['start', 'end', 'active_minutes', 'break_minutes', 'title', 'category', 'tags', 'note', 'details', 'kind'];
+  const head = ['start', 'end', 'active_minutes', 'break_minutes', 'title', 'category', 'tags', 'note', 'details'];
   const rows = Object.values(snap.entries)
     .filter((e: Entry) => !e.deleted && !e.inbox && e.source !== 'sample')
     .sort((a, b) => a.start - b.start)
@@ -23,8 +23,6 @@ export function toCsv(snap: Snapshot, now: number): string {
       e.tags.join(' '),
       e.note,
       Object.keys(e.data).length ? e.data : '',
-      // Blank for a primary activity. Contexts and secondary activities are not time: leave them out of any sum.
-      e.kind ?? '',
     ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\n');
 }

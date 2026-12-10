@@ -74,29 +74,12 @@ export interface SeqItem {
   projectId?: ID;
   /** Set when the choice was an existing task, so the time counts toward it and no duplicate task is made. */
   taskId?: ID;
+  /** Something also going on during this item (a secondary activity covering it). */
+  also?: string;
   minutes: number;
   /** A start time the person fixed, later than the end of the one before: the gap stays unclassified. */
   startAt?: number;
   /** The person set this length (or start) themselves. */
-  firm: boolean;
-}
-
-/**
- * Something that went on alongside one stretch of the reconstructed period: it overlaps a primary activity (the
- * forgotten one, or one of the items) and is never added to the period's time. It hangs off its host by id, so
- * moving or resizing the host keeps it in place; `offsetMin` is where it begins inside the host.
- */
-export interface SecItem {
-  id: string;
-  title: string;
-  categoryId: ID | null;
-  projectId?: ID;
-  taskId?: ID;
-  /** The SeqItem it happened during, or 'origin' for the forgotten activity itself. */
-  host: string;
-  offsetMin: number;
-  minutes: number;
-  /** The person set its length or start themselves. */
   firm: boolean;
 }
 
@@ -111,10 +94,6 @@ export interface CatchUpState {
   /** Where the suggested length came from, for the label under the buttons. */
   usual: Typical | null;
   items: SeqItem[];
-  /** One context (Café, Office) covering the whole reconstructed period, or none. */
-  context: string | null;
-  /** What happened alongside, if anything. Not time of its own. */
-  secs: SecItem[];
 }
 
 export interface Row {
@@ -129,22 +108,9 @@ export interface Row {
   fits: boolean;
 }
 
-export interface SecRow {
-  id: string;
-  sec: SecItem;
-  /** Title of what it happened during, for the label. */
-  hostTitle: string;
-  start: number;
-  end: number;
-  estimated: boolean;
-  fits: boolean;
-}
-
 export interface Layout {
   originEnd: number;
   rows: Row[];
-  /** Secondary activities laid over the rows. Never part of the period's time. */
-  secRows: SecRow[];
   /** Messages about what does not fit, in plain words. */
   problems: string[];
   ok: boolean;
@@ -165,7 +131,7 @@ export function startCatchUp(entries: Entry[], origin: Entry, categories: Catego
   const usual = typicalFor(entries, origin, categories);
   const room = Math.floor((limit - origin.start) / MIN);
   const guess = usual ? Math.round(usual.ms / MIN) : 30;
-  return { origin, now, limit, originMinutes: Math.max(1, Math.min(guess, room)), originFirm: false, usual, items: [], context: null, secs: [] };
+  return { origin, now, limit, originMinutes: Math.max(1, Math.min(guess, room)), originFirm: false, usual, items: [] };
 }
 
 /** Quick length buttons: the ones that fit before the limit, plus the usual length when it differs. */
@@ -198,8 +164,7 @@ export function addItem(st: CatchUpState, n: NewItem, entries: Entry[], categori
   return { ...st, items: [...st.items, item] };
 }
 
-/** Taking an activity out takes what happened during it along, so nothing is left pointing at time that is gone. */
-export const removeItem = (st: CatchUpState, id: string): CatchUpState => ({ ...st, items: st.items.filter((x) => x.id !== id), secs: st.secs.filter((x) => x.host !== id) });
+export const removeItem = (st: CatchUpState, id: string): CatchUpState => ({ ...st, items: st.items.filter((x) => x.id !== id) });
 
 export function moveItem(st: CatchUpState, id: string, by: -1 | 1): CatchUpState {
   const i = st.items.findIndex((x) => x.id === id);
@@ -218,6 +183,12 @@ export function changeMinutes(st: CatchUpState, id: string, delta: number): Catc
 
 export function setItemMinutes(st: CatchUpState, id: string, minutes: number): CatchUpState {
   return { ...st, items: st.items.map((x) => (x.id === id ? { ...x, minutes: Math.max(1, Math.round(minutes)), firm: true } : x)) };
+}
+
+/** Note something that also went on during one item (kept apart from its time). Empty clears it. */
+export function setAlso(st: CatchUpState, id: string, title: string): CatchUpState {
+  const t = title.trim().slice(0, 80);
+  return { ...st, items: st.items.map((x) => (x.id === id ? { ...x, also: t || undefined } : x)) };
 }
 
 /**
@@ -274,38 +245,13 @@ export function layout(st: CatchUpState): Layout {
     firm = it.firm;
   }
   if (st.limit - cursor >= 3 * MIN) rows.push({ kind: 'gap', id: 'gap-end', start: cursor, end: st.limit, estimated: false, fits: true });
-  const secRows = layoutSecondaries(st, originEnd, rows, problems);
-  return { originEnd, rows, secRows, problems, ok: rows.every((r) => r.fits) && secRows.every((r) => r.fits) };
-}
-
-/** Where each secondary activity lands: inside the stretch it happened during, never past its end. */
-function layoutSecondaries(st: CatchUpState, originEnd: number, rows: Row[], problems: string[]): SecRow[] {
-  const out: SecRow[] = [];
-  for (const sec of st.secs) {
-    const host = sec.host === 'origin' ? { start: st.origin.start, end: originEnd, title: st.origin.title || 'the first activity', fits: true, estimated: !st.originFirm } : (() => {
-      const r = rows.find((x) => x.item?.id === sec.host);
-      return r ? { start: r.start, end: r.end, title: r.item?.title ?? '', fits: r.fits, estimated: r.estimated } : null;
-    })();
-    if (!host) continue;
-    // If the activity it happened during got shorter, it slides back inside rather than hanging off the end.
-    const hostMin = Math.floor((host.end - host.start) / MIN);
-    const start = host.start + Math.max(0, Math.min(sec.offsetMin, hostMin - 1)) * MIN;
-    const end = Math.min(start + sec.minutes * MIN, host.end);
-    const fits = host.fits && hostMin >= 1;
-    if (!fits) problems.push(`There is no room for ${sec.title} during ${host.title}. Move it, shorten it, or remove it.`);
-    out.push({ id: sec.id, sec, hostTitle: host.title, start, end: Math.max(start, end), estimated: host.estimated || !sec.firm, fits });
-  }
-  return out.sort((a, b) => a.start - b.start);
+  return { originEnd, rows, problems, ok: rows.every((r) => r.fits) };
 }
 
 export interface CatchUpPlan {
-  /** The context that covers the period, if one was named. */
-  context: { title: string; start: number; end: number } | null;
-  /** What happened alongside. Reported apart from `create` and `total`: it is not time of its own. */
-  secondaries: { id: string; title: string; categoryId: ID | null; projectId?: ID; taskId?: ID; start: number; end: number; estimated: boolean }[];
   stopAt: number;
   originEstimated: boolean;
-  create: { id: string; title: string; categoryId: ID | null; projectId?: ID; taskId?: ID; start: number; end: number; estimated: boolean }[];
+  create: { id: string; also?: string; title: string; categoryId: ID | null; projectId?: ID; taskId?: ID; start: number; end: number; estimated: boolean }[];
   unclassified: { start: number; end: number }[];
   /** From when the forgotten timer began to the end of the last thing. */
   total: number;
@@ -318,76 +264,11 @@ export function catchUpPlan(st: CatchUpState): CatchUpPlan {
   for (const r of l.rows) {
     if (r.kind === 'gap') unclassified.push({ start: r.start, end: r.end });
     else if (r.item && r.fits && r.end - r.start >= MIN) {
-      create.push({ id: r.item.id, title: r.item.title, categoryId: r.item.categoryId, ...(r.item.projectId ? { projectId: r.item.projectId } : {}), ...(r.item.taskId ? { taskId: r.item.taskId } : {}), start: r.start, end: r.end, estimated: r.estimated });
+      create.push({ id: r.item.id, ...(r.item.also ? { also: r.item.also } : {}), title: r.item.title, categoryId: r.item.categoryId, ...(r.item.projectId ? { projectId: r.item.projectId } : {}), ...(r.item.taskId ? { taskId: r.item.taskId } : {}), start: r.start, end: r.end, estimated: r.estimated });
     }
   }
   const last = l.rows.length ? l.rows[l.rows.length - 1].end : l.originEnd;
-  const secondaries: CatchUpPlan['secondaries'] = l.secRows
-    .filter((r) => r.fits && r.end - r.start >= MIN)
-    .map((r) => ({ id: r.sec.id, title: r.sec.title, categoryId: r.sec.categoryId, ...(r.sec.projectId ? { projectId: r.sec.projectId } : {}), ...(r.sec.taskId ? { taskId: r.sec.taskId } : {}), start: r.start, end: r.end, estimated: r.estimated }));
-  const period = Math.max(last, l.originEnd);
-  const context = st.context && st.context.trim() ? { title: st.context.trim(), start: st.origin.start, end: period } : null;
-  return { context, secondaries, stopAt: l.originEnd, originEstimated: !st.originFirm, create, unclassified, total: Math.max(last, l.originEnd) - st.origin.start };
-}
-
-/** Add something that happened alongside an activity (by default the last one in the list). Not extra time. */
-export function addSecondary(st: CatchUpState, n: NewItem, entries: Entry[], categories: Category[], host?: string): CatchUpState {
-  const hostId = host ?? st.items.at(-1)?.id ?? 'origin';
-  const lay = layout(st);
-  const span = hostId === 'origin' ? lay.originEnd - st.origin.start : (() => { const r = lay.rows.find((x) => x.item?.id === hostId); return r ? r.end - r.start : 0; })();
-  const wanted = round5(n.minutes ?? usualLength(n.title, entries, categories) / MIN);
-  // Never longer than the stretch it happened during.
-  const minutes = Math.max(1, Math.min(wanted, Math.floor(span / MIN) || 1));
-  const sec: SecItem = { id: nid(), title: n.title, categoryId: n.categoryId, host: hostId, offsetMin: 0, minutes, firm: false, ...(n.projectId ? { projectId: n.projectId } : {}), ...(n.taskId ? { taskId: n.taskId } : {}) };
-  return { ...st, secs: [...st.secs, sec] };
-}
-
-export const removeSecondary = (st: CatchUpState, id: string): CatchUpState => ({ ...st, secs: st.secs.filter((x) => x.id !== id) });
-
-/** Longer or shorter by a few minutes. It cannot run past the end of the activity it happened during. */
-export function changeSecMinutes(st: CatchUpState, id: string, delta: number): CatchUpState {
-  const row = layout(st).secRows.find((r) => r.id === id);
-  const sec = st.secs.find((x) => x.id === id);
-  if (!row || !sec) return st;
-  const host = hostSpan(st, sec.host);
-  const room = host ? Math.floor((host.end - (host.start + sec.offsetMin * MIN)) / MIN) : sec.minutes;
-  const minutes = Math.max(1, Math.min(sec.minutes + delta, Math.max(1, room)));
-  return { ...st, secs: st.secs.map((x) => (x.id === id ? { ...x, minutes, firm: true } : x)) };
-}
-
-/** Earlier or later within the activity it happened during. Its length is kept where it fits, and shortened rather than overrun. */
-export function shiftSecStart(st: CatchUpState, id: string, deltaMin: number): CatchUpState {
-  const sec = st.secs.find((x) => x.id === id);
-  const host = sec ? hostSpan(st, sec.host) : null;
-  if (!sec || !host) return st;
-  const hostMin = Math.floor((host.end - host.start) / MIN);
-  const offsetMin = Math.max(0, Math.min(sec.offsetMin + deltaMin, hostMin - 1));
-  const minutes = Math.max(1, Math.min(sec.minutes, hostMin - offsetMin));
-  return { ...st, secs: st.secs.map((x) => (x.id === id ? { ...x, offsetMin, minutes, firm: true } : x)) };
-}
-
-/** Move it to another activity in the list. */
-export function setSecHost(st: CatchUpState, id: string, host: string): CatchUpState {
-  const sec = st.secs.find((x) => x.id === id);
-  const span = hostSpan(st, host);
-  if (!sec || !span) return st;
-  const hostMin = Math.max(1, Math.floor((span.end - span.start) / MIN));
-  return { ...st, secs: st.secs.map((x) => (x.id === id ? { ...x, host, offsetMin: 0, minutes: Math.min(x.minutes, hostMin), firm: true } : x)) };
-}
-
-function hostSpan(st: CatchUpState, host: string): { start: number; end: number } | null {
-  const lay = layout(st);
-  if (host === 'origin') return { start: st.origin.start, end: lay.originEnd };
-  const r = lay.rows.find((x) => x.item?.id === host);
-  return r ? { start: r.start, end: r.end } : null;
-}
-
-/** Name where it all happened, once for the whole period. Empty clears it. */
-export const setContext = (st: CatchUpState, title: string | null): CatchUpState => ({ ...st, context: title && title.trim() ? title.trim().replace(/\s+/g, ' ').slice(0, 60) : null });
-
-/** What happened alongside, one line each, for the review. These are shown apart because they add no time. */
-export function secondaryLines(st: CatchUpState): { label: string; ms: number; during: string }[] {
-  return layout(st).secRows.filter((r) => r.fits).map((r) => ({ label: r.sec.title, ms: r.end - r.start, during: r.hostTitle }));
+  return { stopAt: l.originEnd, originEstimated: !st.originFirm, create, unclassified, total: Math.max(last, l.originEnd) - st.origin.start };
 }
 
 /** One line per activity, for the review at the bottom. */
@@ -415,7 +296,7 @@ export function fromWords(st: CatchUpState, items: Proposed[], categories: Categ
   const first = sorted[0];
   const k = first ? norm(first.title) : '';
   const matches = !!first && !!ok && !!k && (k === ok || ok.includes(k) || k.includes(ok));
-  let next: CatchUpState = { ...st, items: [], secs: st.secs.filter((x) => x.host === 'origin') };
+  let next: CatchUpState = { ...st, items: [] };
   if (matches) {
     const stated = first.endBasis === 'stated' ? first.end - st.origin.start : first.end - first.start;
     next = setOriginMinutes(next, stated / MIN);

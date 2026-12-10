@@ -103,6 +103,16 @@ export interface Activity {
 
 export type EntrySource = 'timer' | 'manual' | 'capture' | 'gap' | 'sample';
 
+export interface Secondary {
+  id: ID;
+  title: string;
+  categoryId: ID | null;
+  taskId?: ID;
+  start: number;
+  /** null while it runs; on a stopped entry an open interval counts as ended when the entry ended. */
+  end: number | null;
+}
+
 export interface Entry {
   id: ID;
   title: string;
@@ -137,12 +147,16 @@ export interface Entry {
    */
   inbox?: true;
   /**
-   * What this record is. Absent means a primary activity: the one thing that counts as time. `context` is where or
-   * under what circumstances a stretch of time happened (Café, Office, With friends) and `secondary` is something
-   * that ran alongside the primary activity. Both are ordinary records for storage, sync and soft-delete, but they
-   * are kept out of `Store.entries()`, so they never add to totals, gaps or the one running timer.
+   * Where or under what circumstances this time happened ("Café", "Office", "With friends"). A label on the primary
+   * entry, never time of its own: it is inherited when you switch activity, and a stretch of consecutive entries with
+   * the same label is one context session (see core/layers.ts).
    */
-  kind?: 'context' | 'secondary';
+  ctx?: string;
+  /**
+   * Something done alongside this entry ("Socializing" while working). Each interval has its own start and end inside
+   * this entry, at most one runs at a time, and none of it is ever added to the entry's time or to the day's total.
+   */
+  secondary?: Secondary[];
   /** Reserved for secondary context ("podcast", "waiting for a build"): noted beside the primary activity, never counted as time. */
   context?: string[];
   createdAt: number;

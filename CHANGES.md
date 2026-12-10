@@ -1,25 +1,3 @@
-# Tempo: Step 14 (Smart Catch-up confirms before it writes; contexts and secondary activities)
-
-No Worker, D1 or migration changes. `Entry.kind` is optional (`'context'` | `'secondary'`; absent = primary), so existing data loads unchanged and entry payloads already sync as opaque JSON.
-
-## What changed
-- **Catch-up is confirm-before-write again** (replaces the Step 13 apply-as-you-go). Edits live in memory; **Save all changes** writes everything in one `Store.batch` (one notification, rollback on error); **Continue editing** returns to the top; X discards. One Undo (toast or card) reverts it all. Ids are `cu-<originId>-p/s/c<n>`, so a retry or a second device overwrites the same records instead of duplicating. Identical entries already recorded are skipped, with a note.
-- **Contexts** (Café, Office...) and **secondary activities** are Entries with `kind`. `Store.entries()` leaves them out, so totals, gaps, stats and the one running timer are untouched. `normalizeRunning` keeps one running entry per kind.
-- **Timer**: `ContextBar` under the timer card (Context / Change place / Leave; Also doing... / Make main / Stop). Switching activity keeps the context; ending a context keeps the activity; stopping the activity ends a running secondary but keeps the context.
-- **Timeline**: context bands beside the hour labels, striped secondary bars on the right, tap either to nudge or remove it (`KindEditor`).
-- **Catch-up**: one optional context for the whole period, plus "Something at the same time?" laid over the activity it happened during (never added to the period's time).
-- Context suggestion ("You're probably at X") comes from your own past days only (3+ days, same kind of day). No location detection.
-- Backup keeps `kind`; the spreadsheet gets a `kind` column; import duplicate/overlap checks are kind-aware.
-- Removed dead files: `CatchUpSheet.tsx`, `TaskSheet.tsx`, `persist copy.ts`.
-
-## Where to look
-src/core: sessions.ts, catchup-save.ts, catchup.ts (context + secondary), state.ts. src/ui: ContextBar.tsx, KindEditor.tsx, CatchUpInline.tsx, Timeline.tsx.
-
-## Checks
-npm run typecheck (clean), npm test (202), npm run build. Browser-checked with Playwright against a preview build.
-
----
-
 # Tempo: Step 7 (my day, activity library, Turkish recall) on top of Steps 1 to 6
 
 No Worker, D1 or migration changes. Everything new is optional data, so existing data loads unchanged.
@@ -102,3 +80,26 @@ src/core/persist copy.ts is a stray copy of persist.ts and can be deleted.
 - **Words or voice**: Recall's sentence/mic fills the same list (re-anchored to the real start). Mic = browser Web Speech.
 - **Save all changes** is one operation (`confirmCatchUp`): origin ended at the corrected time, new entries (source 'gap', task/project links kept, estimates flagged), then the pending timer starts. Nothing is written before Save. One Undo reverses all of it, restoring the timer, pauses and certainty.
 - Tests: test/catchup.test.ts (15), e2e-catchup.cjs (desktop + phone). Tap counts: ONE-TAP.md.
+
+## Step 14 — Contexts and secondary activities
+
+- **Model (no migration, nothing new to sync):** `Entry.ctx` (a label such as "Café") and `Entry.secondary[]` (intervals inside one entry) are optional JSON fields on the existing entries. Contexts are never time; secondary time is never added to the entry or the day. Totals and stats read entries only, so they cannot inflate. Logic: `src/core/layers.ts`.
+- **Switching** the main activity inherits the running entry's context (or that of an entry that ended within 15 min) and carries an open secondary onto the new entry (closed on the old one at the switch).
+- **Changing context** while something runs cuts the entry at that moment and continues it as the next entry (same title, task, project, details), so the timer never stops or is interrupted; Undo reverses it. In an entry's first 2 minutes, or while paused, the label is simply set.
+- **Context sessions** are derived: consecutive entries with the same context, gaps up to 20 min. Limitation: a context cannot exist over time with no entry under it.
+- **Running card** (`ui/Layers.tsx`): "Add context" chip (history-based choices, free text, "None. I left"); "You're probably at Office. Use Office?" only when your own history for this hour and kind of day is clear (3+ times and twice any other), never from location; "Also doing…" with Stop and Make main.
+- **Timeline:** context bracket in the gutter; hatched strip inside a block for secondary time; "Also: …" line in tall blocks.
+- **Retrospective editing:** entry sheet has Context and "Also doing" rows (from/until times, validated: inside the entry, one at a time).
+- **Catch-up:** one optional "Where were you?" for the whole period (applied to every entry made), and a per-item "Also doing…" note (covers that item's time; adjust the interval in the entry sheet).
+- Tests: test/layers.test.ts (9), catchup.test.ts (+1), e2e-layers.cjs, e2e-layers2.cjs.
+
+## Step 15 — Tighter running card, slider-first catch-up
+
+- **Running card:** category moved beside "Started …" (right-aligned); Context and "Also doing…" share one row; Stop & save, Pause, Switch, Forgot to stop?, Discard are one row (labels on wide screens, icons only on phones, all with tooltips/aria-labels). "Picked up from…" no longer drops its icon onto a separate line.
+- **Catch-up:** slider for the end time with a small "End here" button beside it (drag only moves the proposal; the button applies; after that the slider updates live). Quick lengths stay as small chips beneath. "Pick the time…" removed from the Still going? card. "Where?" is one compact row.
+- **Placement:** the catch-up card now slides down directly under the running card (where you tapped) instead of opening at the top of the page, and scrolls itself into view if needed.
+
+## Step 15b — "Still going?" card
+
+- Two buttons ("Yes, still on it", "Catch up…") and, beneath them on one row, a slider with the chosen end time and a small "End here" button on the right. The old "End at …" and "Pick the time…" buttons are gone. The time you pick is treated as your own (not an estimate).
+- Fixed: sliders that step by 5 (timers over 3 h) could not land on whole hours because the step counted from 1; they now step from 5.

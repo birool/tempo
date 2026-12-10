@@ -1,8 +1,7 @@
 import { store } from './app';
 import type { RoutinePlan } from './core/routine';
-import { suspiciousOnSwitch, type CatchUpState } from './core/catchup';
-import { clampKindSpan } from './core/sessions';
-import { commitCatchUp, revertCatchUp, type CatchUpReceipt } from './core/catchup-save';
+import { cleanCtx, openSecondary, secondaryProblem } from './core/layers';
+import { catchUpPlan, suspiciousOnSwitch, type CatchUpState } from './core/catchup';
 import { carryForThread, cleanData, resolveFields } from './core/fields';
 import { addDaysKey, cleanTask, makeTask, nextInstance, nextOrder, reorder, tasksOn, todayKey, tomorrowKey, type TaskDraft } from './core/tasks';
 import { newId } from './core/state';
@@ -15,14 +14,14 @@ import { toBackup, type ImportPlan } from './core/backup';
 import type { VoiceIntent } from './core/voice';
 import { toCsv } from './core/export';
 import { noteBackup } from './ui/quiet';
-import { activeMs, addDays, fmtDuration, fmtTime, MIN, startOfDay } from './core/time';
+import { activeMs, addDays, isPaused, fmtDuration, fmtTime, MIN, startOfDay } from './core/time';
 import { entryFromProposal, type Proposed } from './core/reconstruct';
 import { makeInboxItem, partWindow, type DayPart } from './core/inbox';
 import { parseCapture } from './core/parse';
 import { mergeEntries, splitEntry, type EditResult } from './core/timeline-edit';
 import { markCorrected } from './core/provenance';
 import type { Gap } from './core/types';
-import type { Category, Entry, FieldData, FieldValue, ID, Project, ProjectStatus, Task } from './core/types';
+import type { Category, Entry, FieldData, FieldValue, ID, Project, ProjectStatus, Secondary, Task } from './core/types';
 import { activityFromSuggestion, tidyActivity, type ActivitySuggestion } from './core/activities';
 import { clockText } from './core/dayboundary';
 import { entryName } from './ui/helpers';
@@ -62,6 +61,81 @@ export function startCategory(cat: Category): void {
  * one before it ends then. Both are the user's best recollection, so the new entry is marked estimated and the
  * earlier one as corrected.
  */
+/* ---------- context and secondary activity ---------- */
+
+/**
+ * Where you are. Switching activity keeps it automatically. Changing it while something runs does not stop that
+ * activity: the entry is cut at this moment and carries on as the next one, so the timeline stays continuous.
+ * (Changed in the first minutes of an entry, or while paused, the label simply goes on the entry.)
+ */
+export function changeContext(name: string | null): void {
+  const e = store.running();
+  if (!e) return;
+  const next = name ? cleanCtx(name) || null : null;
+  if ((e.ctx ?? null) === next) return;
+  const t = Date.now();
+  if (t - e.start < 2 * MIN || isPaused(e)) {
+    store.updateEntry(e.id, { ctx: next ?? undefined }, t);
+    return;
+  }
+  const n = store.startEntry({ title: e.title, categoryId: e.categoryId, tags: e.tags, data: e.data, note: e.note, ...(e.taskId ? { taskId: e.taskId } : {}), ...(e.projectId ? { projectId: e.projectId } : {}), ctx: next }, t);
+  ui.toast(next ? `Now at ${next}. ${entryName(e)} carries on.` : `Left ${e.ctx}. ${entryName(e)} carries on.`, {
+    label: 'Undo',
+    run: () => {
+      const now = Date.now();
+      store.removeEntry(n.id, now);
+      store.reopen(e.id, now);
+    },
+  }, 6000);
+}
+
+/** Also doing something else (one at a time). The main activity keeps running and keeps its own time. */
+export function startSecondary(what: { title: string; categoryId: ID | null; taskId?: ID }): void {
+  const e = store.running();
+  if (!e) return;
+  const t = Date.now();
+  const list = (e.secondary ?? []).map((s) => (s.end === null ? { ...s, end: Math.max(t, s.start + 1) } : s));
+  list.push({ id: newId(), title: what.title.trim(), categoryId: what.categoryId, ...(what.taskId ? { taskId: what.taskId } : {}), start: t, end: null });
+  store.updateEntry(e.id, { secondary: list }, t);
+}
+
+export function stopSecondary(): void {
+  const e = store.running();
+  const open = e && openSecondary(e);
+  if (!e || !open) return;
+  const t = Date.now();
+  store.updateEntry(e.id, { secondary: (e.secondary ?? []).map((s) => (s.id === open.id ? { ...s, end: Math.max(t, s.start + 1) } : s)) }, t);
+}
+
+/** Make the secondary activity the main one from now on: the main one ends here. */
+export function promoteSecondary(): void {
+  const e = store.running();
+  const open = e && openSecondary(e);
+  if (!e || !open) return;
+  stopSecondary();
+  startTimer({ title: open.title, categoryId: open.categoryId, ...(open.taskId ? { taskId: open.taskId } : {}) });
+}
+
+/** Retrospective edit of one entry's secondary list (add, change, remove). Returns a problem to show, or null when saved. */
+export function setSecondary(entryId: ID, list: Secondary[]): string | null {
+  const e = store.snap.entries[entryId];
+  if (!e) return 'That entry is gone.';
+  const t = Date.now();
+  const bad = secondaryProblem(e, list, t);
+  if (bad) return bad;
+  store.updateEntry(entryId, { secondary: list.length ? list : undefined }, t);
+  return null;
+}
+
+/** Change the context label of several entries at once (a whole context session), or of one. */
+export function setContextOf(ids: ID[], name: string | null): void {
+  const t = Date.now();
+  const next = name ? cleanCtx(name) || undefined : undefined;
+  const before = ids.map((id) => store.snap.entries[id]).filter(Boolean) as Entry[];
+  before.forEach((e) => store.updateEntry(e.id, { ctx: next }, t));
+  if (before.length > 1) ui.toast(next ? `Context set to ${next} for ${before.length} entries` : 'Context removed', { label: 'Undo', run: () => before.forEach((e) => store.updateEntry(e.id, { ctx: e.ctx }, Date.now())) }, 6000);
+}
+
 /* ---------- catching up after a forgotten timer ---------- */
 
 /** Timers whose "did you just finish this?" question was answered "yes", so it is not asked twice. */
@@ -88,101 +162,75 @@ export function finishAndSwitch(id: ID, pending: StartInput | null): void {
 }
 
 /**
- * Saving a catch-up is one operation: the card collects everything in memory, and nothing is written until
- * "Save all changes". One Undo (the toast's, or the card's) puts all of it back, including the pending start.
+ * Catching up happens inline and is applied as you go. The first thing you tap (a length, a chip, "Looks right") ends
+ * the forgotten timer where you said, and every later tap updates the same entries in place, so there is no Save
+ * step and no tombstone churn. Nothing is written before that first tap. Unclassified time stays unrecorded. One
+ * Undo (the card's, or the toast's) puts everything back, including the pending start.
  */
-let lastCatchUp: CatchUpReceipt | null = null;
+interface CatchSession { before: Entry; made: Map<string, ID>; started?: ID }
+let catchSession: CatchSession | null = null;
 
-/** The last save is still undoable, so its card stays on screen with "Undo all". */
-export function catchUpSaved(entryId: string): boolean {
-  return !!lastCatchUp && lastCatchUp.originId === entryId;
+export function catchUpApplied(entryId: string): boolean {
+  return !!catchSession && catchSession.before.id === entryId;
 }
 
-export function saveCatchUp(st: CatchUpState, pending: StartInput | null): boolean {
+export function applyCatchUp(st: CatchUpState, pending: StartInput | null, ctx: string | null = null): boolean {
   const t = Date.now();
-  clearSamples();
-  const r = commitCatchUp(store, st, pending, t);
-  if (!r.ok) {
-    ui.set({ catchUp: null });
-    ui.toast(r.reason);
-    return false;
+  const plan = catchUpPlan(st);
+  let ss = catchSession && catchSession.before.id === st.origin.id ? catchSession : null;
+  if (!ss) {
+    const cur = store.snap.entries[st.origin.id];
+    if (!cur || cur.end !== null) {
+      ui.set({ catchUp: null });
+      ui.toast('That timer has already been stopped, so nothing was changed.');
+      return false;
+    }
+    clearSamples();
+    ss = catchSession = { before: { ...cur }, made: new Map() };
+    store.stopRunning(t, plan.stopAt);
+    ui.toast(`Caught up: ${entryName(cur)} ended ${fmtTime(plan.stopAt)}`, { label: 'Undo', run: undoCatchUp }, 10000);
   }
-  lastCatchUp = r.receipt;
-  const origin = store.snap.entries[st.origin.id];
-  ui.toast(`Caught up: ${entryName(origin)} ended ${fmtTime(origin.end ?? t)}${r.receipt.notes.length ? ` · ${r.receipt.notes[0]}` : ''}`, { label: 'Undo', run: undoCatchUp }, 10000);
+  store.updateEntry(st.origin.id, { end: plan.stopAt, corrected: t, certainty: plan.originEstimated ? 'estimated' : ss.before.certainty, ctx: ctx ?? ss.before.ctx }, t);
+  const keep = new Set<string>();
+  for (const c of plan.create) {
+    keep.add(c.id);
+    const existing = ss.made.get(c.id);
+    const certainty = c.estimated ? ('estimated' as const) : undefined;
+    const secondary = c.also ? [{ id: `${c.id}-also`, title: c.also, categoryId: null, start: c.start, end: c.end }] : undefined;
+    if (existing) store.updateEntry(existing, { start: c.start, end: c.end, title: c.title, categoryId: c.categoryId, certainty, ctx: ctx ?? undefined, secondary }, t);
+    else {
+      const e = store.logEntry({ title: c.title, categoryId: c.categoryId, data: {}, ...(c.projectId ? { projectId: c.projectId } : {}), ...(c.taskId ? { taskId: c.taskId } : {}), start: c.start, end: c.end, source: 'gap' }, t);
+      if (c.estimated || ctx || c.also) store.updateEntry(e.id, { ...(c.estimated ? { certainty: 'estimated' as const } : {}), ...(ctx ? { ctx } : {}), ...(c.also ? { secondary: [{ id: `${c.id}-also`, title: c.also, categoryId: null, start: c.start, end: c.end }] } : {}) }, t);
+      ss.made.set(c.id, e.id);
+    }
+  }
+  for (const [item, id] of [...ss.made]) {
+    if (!keep.has(item)) {
+      store.removeEntry(id, t);
+      ss.made.delete(item);
+    }
+  }
+  if (pending && !ss.started) ss.started = startTimer({ ...pending, start: pending.start ?? t, ...(ctx ? { ctx } : {}) })?.id;
   return true;
 }
 
-/** Whatever the last save wrote is removed and the old timer runs again. */
+/** Put everything back as it was before the first tap: new entries removed, started timer removed, the old timer running again. */
 export function undoCatchUp(): void {
-  const r = lastCatchUp;
-  if (!r) return;
-  lastCatchUp = null;
-  if (!revertCatchUp(store, r, Date.now())) ui.toast('Another timer is running, so the old one can’t be reopened.');
-  ui.set({ catchUp: null });
-}
-
-/** Close the card without saving anything. */
-export function closeCatchUp(): void {
-  ui.set({ catchUp: null });
-}
-
-/* ---------- contexts and a secondary activity ---------- */
-
-/** Change when a context or secondary activity began or ended. Kept inside the rules: no overlap with its own kind, none in the future. */
-export function adjustKind(id: ID, start: number, end: number | null): boolean {
-  const e = store.snap.entries[id];
-  if (!e?.kind) return false;
+  const ss = catchSession;
+  if (!ss) return;
+  catchSession = null;
   const now = Date.now();
-  const others = e.kind === 'context' ? store.contexts() : store.secondaries();
-  if (end === null) {
-    const r = clampKindSpan(others, e, start, now, now);
-    if (!r) return false;
-    store.updateEntry(id, { start: r.start, corrected: now }, now);
-    return true;
-  }
-  const r = clampKindSpan(others, e, start, end, now);
-  if (!r) { ui.toast('That would overlap or leave no time, so it was not changed.'); return false; }
-  store.updateEntry(id, { start: r.start, end: r.end, corrected: now }, now);
-  return true;
+  if (ss.started) store.removeEntry(ss.started, now);
+  ss.made.forEach((id) => store.removeEntry(id, now));
+  if (store.reopen(ss.before.id, now)) store.updateEntry(ss.before.id, { pauses: ss.before.pauses, corrected: ss.before.corrected, certainty: ss.before.certainty }, now);
+  else ui.toast('Another timer is running, so the old one can’t be reopened.');
+  ui.set({ catchUp: null });
 }
 
-/** Remove a context or secondary activity. Nothing else changes: it was never time. */
-export function removeKind(id: ID): void {
-  const prev = store.removeEntry(id, Date.now());
-  if (prev) ui.toast(`Removed ${entryName(prev)}`, { label: 'Undo', run: () => store.restoreEntry(prev, Date.now()) }, 6000);
-}
-
-/** Start (or change to) a context. The running activity is not touched. */
-export function startContext(title: string): void {
-  const name = title.trim();
-  if (!name) return;
-  const cur = store.runningContext();
-  if (cur && cur.title.trim().toLowerCase() === name.toLowerCase()) return;
-  store.startContext({ title: name }, Date.now());
-}
-
-export function endContext(): void {
-  const e = store.endContext(Date.now());
-  if (e) ui.toast(`Left ${e.title}`, { label: 'Undo', run: () => { store.reopenKind(e.id, Date.now()); } }, 6000);
-}
-
-/** Do something beside the running activity. It does not interrupt it and adds no time. */
-export function startSecondary(input: StartInput): void {
-  if (!store.running()) return;
-  store.startSecondary(input, Date.now());
-}
-
-export function stopSecondary(): void {
-  const e = store.stopSecondary(Date.now());
-  if (e) ui.toast(`Finished ${entryName(e)} alongside`, { label: 'Undo', run: () => { store.reopenKind(e.id, Date.now()); } }, 6000);
-}
-
-/** The secondary activity becomes the main one; the one before it ends now and the context stays. */
-export function promoteSecondary(): void {
-  const prev = store.running();
-  const e = store.promoteSecondary(Date.now());
-  if (e && prev) ui.toast(`Now ${entryName(e)} · ${entryName(prev)} ended`);
+/** Close the inline card; what has been applied stays. */
+export function closeCatchUp(): void {
+  catchSession = null;
+  ui.set({ catchUp: null });
 }
 
 export function startFromSuggestion(s: StartSuggestion, agoMs = 0): void {

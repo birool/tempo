@@ -12,6 +12,9 @@ import { PROVENANCE_TEXT, markCorrected, provenance } from '../core/provenance';
 import { MIN, activeMs, findOverlaps, fmtDuration, fmtTime, parseInputKeeping, toLocalInput, trimNeighbours } from '../core/time';
 import type { Entry, FieldData, FieldValue, Pause } from '../core/types';
 import { CategoryCombobox, TagInput } from './ComboInput';
+import { cleanCtx, contextChoices, secondaryProblem } from '../core/layers';
+import type { Secondary } from '../core/types';
+import { newId } from '../core/state';
 import { useModal } from './dialog';
 import { FieldInput } from './FieldInput';
 import { catColor, entryName } from './helpers';
@@ -61,6 +64,8 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
   const [catText, setCatText] = useState(() => s.category(src?.categoryId ?? draft?.categoryId ?? null)?.name ?? '');
   const [tags, setTags] = useState<string[]>(src?.tags ?? draft?.tags ?? []);
   const [note, setNote] = useState(src?.note ?? '');
+  const [ctx, setCtx] = useState(src?.ctx ?? '');
+  const [secs, setSecs] = useState<Secondary[]>(src?.secondary ?? []);
   const [projectId, setProjectId] = useState<string | null>(src?.projectId ?? null);
   const [data, setData] = useState<FieldData>(src?.data ?? draft?.data ?? {});
   // An inbox note only knows a rough window, so it opens on a short stretch of it that is free, not on the whole window.
@@ -189,6 +194,13 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
       }
     }
     const sorted = [...pauses].sort((a, b) => a.start - b.start);
+    const probe = { ...(src ?? ({} as Entry)), start: startTs, end: endTs } as Entry;
+    const cleanSecs = secs.filter((x) => x.title.trim());
+    const secBad = secondaryProblem(probe, cleanSecs, t);
+    if (secBad) {
+      setError(secBad);
+      return;
+    }
     // A new entry whose title the library knows gets its category; an existing entry is never given one behind the person's back.
     const known = !src && !catText.trim() && title.trim() ? matchActivity(store.categories(), title) : null;
     const c = catText.trim() ? store.ensureCategory(catText, t) : known && known.kind !== 'close' ? known.category : null;
@@ -198,7 +210,7 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
       const keys = new Set(fieldsForEntry(src ?? {}, c ?? undefined, task).map((f) => f.key));
       values = Object.fromEntries(Object.entries(data).filter(([k]) => keys.has(k)));
     }
-    const base = { title: title.trim(), categoryId, tags, note: note.trim(), data: cleanData(values), start: startTs, projectId: projectId ?? undefined, certainty: estimated ? ('estimated' as const) : undefined };
+    const base = { title: title.trim(), categoryId, tags, note: note.trim(), data: cleanData(values), start: startTs, projectId: projectId ?? undefined, certainty: estimated ? ('estimated' as const) : undefined, ctx: cleanCtx(ctx) || undefined, secondary: cleanSecs.length ? cleanSecs : undefined };
     if (src) {
       const next = markCorrected(src, { ...src, ...base, end: endTs, pauses: sorted }, t);
       store.updateEntry(src.id, { ...base, end: endTs, pauses: sorted, corrected: next.corrected, ...(src.inbox ? { inbox: undefined, source: 'capture' as const } : {}) }, t);
@@ -423,6 +435,42 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         )}
 
         <TagInput id="sh-tags" tags={tags} onChange={setTags} />
+
+        <div class="field">
+          <label for="sh-ctx">Context <span class="opt-note">optional, where or with whom. Adds no time.</span></label>
+          <input id="sh-ctx" class="ctl" type="text" maxLength={40} list="sh-ctx-list" value={ctx} placeholder="Café, Office, With friends…" autocomplete="off" onInput={(e) => setCtx(e.currentTarget.value)} />
+          <datalist id="sh-ctx-list">{contextChoices(store.entries(), Date.now()).choices.map((x) => <option key={x.ctx} value={x.ctx} />)}</datalist>
+        </div>
+
+        {(src || secs.length > 0) && (
+          <section class="field sec-edit" aria-label="Also doing">
+            <label>Also doing <span class="opt-note">alongside this, tracked separately and never added to its time</span></label>
+            {secs.map((sc, i) => {
+              const hhmm = (v: number | null) => (v === null ? '' : toLocalInput(v).slice(11));
+              const at = (v: string, fallback: number): number => {
+                const m = /^(\d{2}):(\d{2})$/.exec(v);
+                if (!m) return fallback;
+                const d = new Date(startTs);
+                d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+                return d.getTime() < startTs ? d.getTime() + 86_400_000 : d.getTime();
+              };
+              const patch = (x: Partial<Secondary>) => setSecs(secs.map((y, j) => (j === i ? { ...y, ...x } : y)));
+              return (
+                <div class="sec-line" key={sc.id}>
+                  <input class="ctl" type="text" maxLength={80} aria-label="What else" value={sc.title} onInput={(e) => patch({ title: e.currentTarget.value })} />
+                  <input class="ctl mono" type="time" aria-label="From" value={hhmm(sc.start)} onInput={(e) => patch({ start: at(e.currentTarget.value, sc.start) })} />
+                  <input class="ctl mono" type="time" aria-label="Until" value={hhmm(sc.end)} onInput={(e) => patch({ end: at(e.currentTarget.value, sc.end ?? sc.start) })} />
+                  <button type="button" class="icon-btn" aria-label={`Remove ${sc.title}`} onClick={() => setSecs(secs.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+                </div>
+              );
+            })}
+            {src && (
+              <button type="button" class="btn sm" onClick={() => { const e0 = endTs ?? Date.now(); setSecs([...secs, { id: newId(), title: '', categoryId: null, start: Math.max(startTs, e0 - 15 * 60_000), end: e0 }]); }}>
+                <Icon name="plus" size={13} /> Add something alongside
+              </button>
+            )}
+          </section>
+        )}
 
         <div class="field">
           <label for="sh-note">Note</label>

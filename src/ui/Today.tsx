@@ -9,7 +9,6 @@ import { Icon } from './icons';
 import { GoalsCard } from './Goals';
 import { TodayTasks } from './Plan';
 import { CatchUpInline } from './CatchUpInline';
-import { ContextBar } from './ContextBar';
 import { ForgottenCard } from './ForgottenCard';
 import { InboxCard } from './InboxCard';
 import { DayChangeNudge } from './DayChangeNudge';
@@ -134,9 +133,8 @@ export function Today() {
   return (
     <div class="today-grid">
       <div class="area-timer">
-        <CatchUpInline />
         <TimerCard />
-        <ContextBar />
+        <CatchUpInline />
         <ForgottenCard />
         <InboxCard />
         <DayChangeNudge />

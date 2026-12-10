@@ -45,6 +45,3 @@ An "interaction" is one tap, or one focus-and-fill of a field. Keystrokes are no
 | As measured with two items typed (search focus+Enter = 2 each) | **9** |
 | Each adjustment (+10m, -10m, tap start nudge) | **+1** |
 | Undo the whole repair | **+1** |
-
-## Update (Step 14): catch-up saves with one explicit confirmation
-Smart Catch-up no longer writes as you go, so each repair has one extra tap: **Save all changes**. "All three from chips" is now 6 interactions (open, 20 min, three chips, Save); switching with a forgotten timer is still chip, then "Save all changes and switch". Naming a context for the period is +1 (a chip) or one typed name.

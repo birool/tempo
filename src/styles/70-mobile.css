@@ -143,9 +143,10 @@
 
 
 @media (max-width: 640px) {
-  .cu-inline .pk-chip, .cu-inline .cu-lengths .chip { min-height: 44px; }
+  .cu-inline .pk-chip { min-height: 44px; } .cu-inline .cu-lengths .chip { min-height: 40px; }
   .cu-inline .cu-step .mini, .cu-inline .cu-ops .mini, .cu-inline .cu-start .mini { min-width: 48px; min-height: 44px; }
   .cu-inline .cu-step { flex: 1 1 100%; }
   .cu-inline .cu-step .mini { flex: 1 1 0; }
   .cu-inline .btn.sm { min-height: 40px; }
 }
+@media (max-width: 640px) { .layer-chip, .layer-pop .chip { min-height: 44px; } .sec-now .btn.sm, .ctx-ask .btn.sm { min-height: 40px; } }

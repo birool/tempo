@@ -57,7 +57,7 @@ function startWrangler() {
 
   wrangler = spawn(
     isWindows ? 'npx.cmd' : 'npx',
-    ['wrangler', 'dev'],
+    ['wrangler', 'dev', '--ip', '0.0.0.0'],
     {
       stdio: 'inherit',
       env: process.env,

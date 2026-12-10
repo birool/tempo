@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { applyTimelineEdit } from '../actions';
 import { store } from '../app';
 import { layoutLanes } from '../core/layout';
+import { contextSessions, secondaryList, secondaryMs, secondaryRange } from '../core/layers';
 import { SNAP, moveEntry, resizeEnd, resizeStart, type EditResult } from '../core/timeline-edit';
 import { activeMs, addDays, atHour, clockHourAfterChange, dayChange, endOf, entriesInRange, findGaps, fmtDuration, fmtTime, HOUR, hoursAfter, isPaused, MIN, startOfDay } from '../core/time';
 import type { Entry } from '../core/types';
@@ -14,7 +15,6 @@ import { ui } from './ui-state';
 import { gapKey } from '../core/gaps';
 import { provenance, PROVENANCE_TEXT } from '../core/provenance';
 import { isGapSetAside, useQuiet } from './quiet';
-import { KindEditor } from './KindEditor';
 
 const PX = 60; // pixels per hour
 type DragMode = 'move' | 'start' | 'end';
@@ -36,10 +36,6 @@ export function Timeline() {
   const press = useRef<Press | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const quiet = useRef(false);
-  const [kindId, setKindId] = useState<string | null>(null);
-  // Contexts and secondary activities are drawn beside the blocks. They are never counted, so they have no lanes of their own.
-  const ctxs = s.contexts().filter((c) => c.start < dayEnd && (c.end ?? now) > day);
-  const sides = s.secondaries().filter((c) => c.start < dayEnd && (c.end ?? now) > day);
   const all = s.entries();
   const list = entriesInRange(all, day, dayEnd, now);
   const preview = new Map((drag?.result.changed ?? []).map((c) => [c.id, c]));
@@ -166,8 +162,7 @@ export function Timeline() {
 
   return (
     <div class="timeline" ref={scroller} role="group" aria-label="Day timeline">
-      {kindId && <KindEditor id={kindId} onClose={() => setKindId(null)} />}
-      <div class={`tl-canvas${ctxs.length ? ' has-ctx' : ''}${sides.length ? ' has-side' : ''}`} ref={canvas} style={{ height: `${height}px` }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+      <div class="tl-canvas" ref={canvas} style={{ height: `${height}px` }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
         {hours.map((h) => (
           <div class="tl-hour" key={h} style={{ top: `${y(h >= 24 ? dayEnd : hoursAfter(day, h))}px` }}>
             <span>{pad2(clockHourAfterChange(h))}:00</span>
@@ -215,6 +210,16 @@ export function Timeline() {
           );
         })}
 
+        {contextSessions(all, now).filter((x) => x.start < dayEnd && (x.end ?? now) > day).map((x) => {
+          const top = y(Math.max(x.start, day));
+          const h = Math.max(14, y(Math.min(x.end ?? now, dayEnd)) - top - 2);
+          return (
+            <span key={`${x.ctx}${x.start}`} class="tl-ctx" style={{ top: `${top + 1}px`, height: `${h}px` }} title={`${x.ctx}, ${fmtTime(x.start)} to ${x.end ? fmtTime(x.end) : 'now'}. A place or circumstance, not extra time.`} role="img" aria-label={`Context ${x.ctx}, ${fmtTime(x.start)} to ${x.end ? fmtTime(x.end) : 'now'}`}>
+              {h >= 44 && <span class="tl-ctx-name">{x.ctx}</span>}
+            </span>
+          );
+        })}
+
         {placed.map(({ item: e, lane, lanes }) => {
           const cs = clipS(e);
           const ce = clipE(e);
@@ -233,10 +238,10 @@ export function Timeline() {
               class={`tl-block${provenance(e) === 'estimated' ? ' est' : ''}${running ? ' running' : ''}${dragging ? ' dragging' : ''}${joint ? ' joint' : ''}${lanes > 1 ? ' overlap' : ''}${running && isPaused(e) ? ' paused' : ''}`}
               style={{
                 top: `${y(cs) + 1}px`, height: `${h}px`, '--c': catColor(cat),
-                left: `calc(var(--gutter) + (100% - var(--gutter) - var(--rail, 0px)) * ${lane / lanes})`,
-                width: `calc((100% - var(--gutter) - var(--rail, 0px)) / ${lanes} - 4px)`,
+                left: `calc(var(--gutter) + (100% - var(--gutter)) * ${lane / lanes})`,
+                width: `calc((100% - var(--gutter)) / ${lanes} - 4px)`,
               }}
-              aria-label={`${entryName(e)}, ${provenance(e) === 'estimated' ? 'approximately ' : ''}${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}, ${PROVENANCE_TEXT[provenance(e)]}${lanes > 1 ? ', overlaps another entry' : ''}`}
+              aria-label={`${entryName(e)}, ${provenance(e) === 'estimated' ? 'approximately ' : ''}${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}, ${PROVENANCE_TEXT[provenance(e)]}${lanes > 1 ? ', overlaps another entry' : ''}${e.ctx ? `, at ${e.ctx}` : ''}${secondaryMs(e, now) >= MIN ? `, also ${secondaryList(e).map((sc) => sc.title).join(' and ')} for ${fmtDuration(secondaryMs(e, now))}, not added to the time` : ''}`}
               aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown"
               onClick={() => { if (!quiet.current) ui.openEntry(e); }}
               onPointerDown={startsToday && (endsToday || running) ? (ev) => onDown(ev, e, 'move') : undefined}
@@ -245,6 +250,13 @@ export function Timeline() {
             >
               {startsToday && h >= 30 && <span class="tl-h top" aria-hidden="true" onPointerDown={(ev) => onDown(ev, e, 'start')} />}
               {endsToday && !running && h >= 30 && <span class="tl-h bottom" aria-hidden="true" onPointerDown={(ev) => onDown(ev, e, 'end')} />}
+              {secondaryList(e).map((sc) => {
+                const r = secondaryRange(e, sc, now);
+                const a = Math.max(r.start, cs);
+                const z = Math.min(r.end, ce);
+                if (z <= a) return null;
+                return <span class="tl-sec" key={sc.id} style={{ top: `${((a - cs) / span) * 100}%`, height: `${((z - a) / span) * 100}%` }} title={`Also: ${sc.title}, ${fmtTime(r.start)} to ${fmtTime(r.end)}. Not added to the time.`} />;
+              })}
               {e.pauses.map((p, i) => {
                 const ps = Math.max(p.start, cs);
                 const pe = Math.min(p.end ?? now, ce);
@@ -258,38 +270,7 @@ export function Timeline() {
                 </span>
               )}
               {details.length > 0 && <span class="tl-meta">{details.join(' · ')}</span>}
-            </button>
-          );
-        })}
-
-        {ctxs.map((c) => {
-          const cs = Math.max(c.start, day);
-          const ce = Math.min(c.end ?? now, dayEnd);
-          const h = Math.max(18, y(ce) - y(cs) - 2);
-          return (
-            <button
-              type="button" key={c.id} class={`tl-ctx${c.end === null ? ' running' : ''}`} style={{ top: `${y(cs) + 1}px`, height: `${h}px` }}
-              aria-label={`Context: ${c.title}, ${fmtTime(c.start)} to ${c.end ? fmtTime(c.end) : 'now'}. Not counted as time. Edit.`}
-              title={`${c.title} · ${fmtTime(c.start)}–${c.end ? fmtTime(c.end) : 'now'} · not counted as time`}
-              onClick={() => setKindId(c.id)}
-            >
-              <span class="tl-ctx-name">{c.title}</span>
-            </button>
-          );
-        })}
-
-        {sides.map((c) => {
-          const cs = Math.max(c.start, day);
-          const ce = Math.min(c.end ?? now, dayEnd);
-          const h = Math.max(18, y(ce) - y(cs) - 2);
-          return (
-            <button
-              type="button" key={c.id} class={`tl-side${c.end === null ? ' running' : ''}`} style={{ top: `${y(cs) + 1}px`, height: `${h}px` }}
-              aria-label={`Alongside: ${c.title}, ${fmtTime(c.start)} to ${c.end ? fmtTime(c.end) : 'now'}. Adds no time. Edit.`}
-              title={`Also: ${c.title} · ${fmtTime(c.start)}–${c.end ? fmtTime(c.end) : 'now'} · adds no time`}
-              onClick={() => setKindId(c.id)}
-            >
-              <span class="tl-side-name">{c.title}</span>
+              {h > 58 && secondaryMs(e, now) >= MIN && <span class="tl-meta tl-also">Also: {secondaryList(e).map((sc) => sc.title).filter((v, i, a) => a.indexOf(v) === i).join(', ')} · {fmtDuration(secondaryMs(e, now))}</span>}
             </button>
           );
         })}

@@ -193,7 +193,7 @@ function parseCsvFile(body: string, now: number, makeId: () => ID): ParseResult 
   // Tempo's own spreadsheet export.
   const iStart = col('start'), iEnd = col('end'), iTitle = col('title');
   if (iStart < 0 || iTitle < 0) return { ok: false, reason: 'This doesn’t look like a Tempo file. A spreadsheet needs "start" and "title" columns.' };
-  const iCat = col('category'), iTags = col('tags'), iNote = col('note'), iKind = col('kind');
+  const iCat = col('category'), iTags = col('tags'), iNote = col('note');
   for (const r of rows.slice(1)) {
     const start = Date.parse(r[iStart]);
     const end = iEnd >= 0 && r[iEnd] ? Date.parse(r[iEnd]) : null;
@@ -212,7 +212,6 @@ function parseCsvFile(body: string, now: number, makeId: () => ID): ParseResult 
     entries.push({
       id: makeId(), title: r[iTitle].slice(0, 200), categoryId, tags: iTags >= 0 ? r[iTags].split(/\s+/).filter(Boolean) : [],
       start, end, pauses: [], data: {}, note: iNote >= 0 ? r[iNote].slice(0, 20_000) : '', source: 'manual', createdAt: now, updatedAt: now,
-      ...(iKind >= 0 && (r[iKind] === 'context' || r[iKind] === 'secondary') ? { kind: r[iKind] } : {}),
     } as Entry);
   }
   return { ok: true, data: { kind: 'tempo-csv', entries, categories: [...categories.values()], tasks: [], projects: [], goals: [], reflections: [], skipped } };
@@ -276,14 +275,12 @@ export function planImport(snap: Snapshot, data: BackupData, opts: ImportOptions
   };
 
   const live = Object.values(snap.entries).filter((e) => !e.deleted);
-  const key = (e: Pick<Entry, 'start' | 'title' | 'kind'>): string => `${e.kind ?? ''}|${Math.floor(e.start / MIN)}|${fold(e.title)}`;
+  const key = (e: Pick<Entry, 'start' | 'title'>): string => `${Math.floor(e.start / MIN)}|${fold(e.title)}`;
   const liveKeys = new Set(live.map(key));
   const day = (t: number): number => Math.floor(t / 86_400_000);
   const byDay = new Map<number, Entry[]>();
-  for (const e of live.filter((x) => !x.kind)) byDay.set(day(e.start), [...(byDay.get(day(e.start)) ?? []), e]);
+  for (const e of live) byDay.set(day(e.start), [...(byDay.get(day(e.start)) ?? []), e]);
   const overlapsLive = (e: Entry): boolean => {
-    // Contexts and secondary activities are meant to overlap primary time.
-    if (e.kind) return false;
     const end = e.end ?? e.start;
     for (let d = day(e.start) - 1; d <= day(end) + 1; d++) {
       for (const o of byDay.get(d) ?? []) if (o.end !== null && o.start < end && e.start < o.end) return true;

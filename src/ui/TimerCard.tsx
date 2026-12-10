@@ -15,6 +15,7 @@ import { pickerLang } from './ActivityPicker';
 import { useData, useNow } from './hooks';
 import { Icon } from './icons';
 import { LinkedTask } from './Tasks';
+import { RunningLayers } from './Layers';
 import { ui } from './ui-state';
 
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
@@ -212,9 +213,6 @@ function RunningCard({ e }: { e: Entry }) {
     <section class={`card timer running${paused ? ' paused' : ''}`} aria-label="Running timer">
       <div class="run-top">
         <span class="live"><i /> {paused ? 'On a break' : 'Tracking'}</span>
-        <div class="run-cat">
-          <CategoryCombobox id="run-cat" variant="pill" value={catText} onChange={setCatText} onCommit={setRunningCategory} placeholder="No category" label="Category of the running timer" />
-        </div>
         <span class="spacer" />
         <button type="button" class="icon-btn" aria-label="Focus mode" title="Focus mode (F)" onClick={() => ui.set({ focus: true })}>
           <Icon name="focus" />
@@ -225,35 +223,46 @@ function RunningCard({ e }: { e: Entry }) {
       </div>
 
       <div class="clock" role="timer" aria-label="Elapsed time">{fmtClock(elapsed)}</div>
-      {paused ? (
-        <div class="subclock"><Icon name="cup" size={15} /> Break for {fmtClock(now - pauseStart)}. Resume when you are back.</div>
-      ) : (
-        <div class="subclock">Started {fmtTime(e.start)}{breaks > 0 ? ` · ${fmtDuration(breaks)} on breaks` : ''}</div>
-      )}
+      <div class="run-meta">
+        {paused ? (
+          <div class="subclock"><Icon name="cup" size={15} /> Break for {fmtClock(now - pauseStart)}. Resume when you are back.</div>
+        ) : (
+          <div class="subclock">Started {fmtTime(e.start)}{breaks > 0 ? ` · ${fmtDuration(breaks)} on breaks` : ''}</div>
+        )}
+        <div class="run-cat">
+          <CategoryCombobox id="run-cat" variant="pill" value={catText} onChange={setCatText} onCommit={setRunningCategory} placeholder="No category" label="Category of the running timer" />
+        </div>
+      </div>
 
       <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? `${cat.name}, add a title` : 'Add a title'} ariaLabel="Title" onCommit={(title) => patchRunning({ title })} />
 
       <LinkedTask taskId={e.taskId} projectId={e.projectId} />
 
+      <RunningLayers e={e} now={now} />
+
       <Continuity e={e} cat={cat} key={`${e.id}-cont`} />
 
       <Details e={e} cat={cat} key={cat?.id ?? 'none'} />
 
-      <div class="actions">
+      <div class="actions run-actions">
         <button type="button" class="btn stop lg" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); stopTimer(); }}>
-          <Icon name="stop" size={14} /> Stop &amp; save
+          <Icon name="stop" size={14} /> <span class="blbl">Stop <span class="hidein375">  &amp; save</span></span>
         </button>
-        <button type="button" class="btn lg" onClick={togglePause}>
-          <Icon name={paused ? 'play' : 'pause'} size={15} /> {paused ? 'Resume' : 'Pause'}
+        <button type="button" class="btn lg ico" aria-label={paused ? 'Resume' : 'Pause'} title={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
+          <Icon name={paused ? 'play' : 'pause'} size={15} /> <span class="blbl">{paused ? 'Resume' : 'Pause'}</span>
         </button>
-        <button type="button" class="btn ghost lg" onClick={() => ui.set({ palette: true })}>
-          <Icon name="switch" size={15} /> Switch
+        <span class="spacer" />
+        <button type="button" class="btn ghost ico" aria-label="Switch activity" title="Switch activity" onClick={() => ui.set({ palette: true })}>
+          <Icon name="switch" size={24} /> <span class="blbl">Switch</span>
         </button>
         {elapsed >= 45 * MIN && (
-          <button type="button" class="btn ghost" onClick={() => ui.openCatchUp(e.id)} title="Tell Tempo what really happened since this started">Forgot to stop?</button>
+          <button type="button" class="btn ghost ico" aria-label="Forgot to stop?" title="Forgot to stop? Tell Tempo what really happened since this started" onClick={() => ui.openCatchUp(e.id)}>
+            <Icon name="clock" size={24} /> <span class="blbl">Forgot to stop?</span>
+          </button>
         )}
-        <span class="spacer" />
-        <button type="button" class="btn ghost" onClick={discardTimer}>Discard</button>
+        <button type="button" class="btn ghost ico" aria-label="Discard" title="Discard this timer" onClick={discardTimer}>
+          <Icon name="trash" size={24} /> <span class="blbl">Discard</span>
+        </button>
       </div>
     </section>
   );

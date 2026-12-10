@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { endForgotten } from '../actions';
 import { lastSeen } from '../core/persist';
 import { detectForgotten } from '../core/forgotten';
-import { DAY, HOUR, fmtDuration, fmtTime, toLocalInput } from '../core/time';
+import { HOUR, MIN, fmtDuration, fmtTime } from '../core/time';
+import type { Forgotten } from '../core/forgotten';
 import { entryName } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
@@ -24,23 +25,9 @@ export function ForgottenCard() {
   const now = useNow(60_000);
   const { catchUp } = useUi();
   useQuiet();
-  const [custom, setCustom] = useState(false);
-  const [time, setTime] = useState('');
   const f = detectForgotten(s.entries(), s.running(), now, lastSeen(), s.categories());
   if (!f || isSnoozed(f.entry.id, now) || catchUp) return null;
   const name = entryName(f.entry);
-  const startStr = toLocalInput(f.entry.start);
-  /** A clock time after the start: today's date as the entry began, or the next day if it is earlier (a timer left overnight). */
-  const pick = (v: string): number => {
-    const m = /^(\d{2}):(\d{2})$/.exec(v);
-    if (!m) return NaN;
-    const d = new Date(f.entry.start);
-    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
-    return d.getTime() <= f.entry.start ? d.getTime() + DAY : d.getTime();
-  };
-  const customAt = time ? pick(time) : NaN;
-  const valid = !Number.isNaN(customAt) && customAt > f.entry.start && customAt <= now;
-
   return (
     <section class="card panel forgot" aria-label="Is this timer still going?">
       <h3 class="eyebrow"><Icon name="alert" size={13} /> Still going?</h3>
@@ -50,25 +37,28 @@ export function ForgottenCard() {
       </p>
       <div class="forgot-actions">
         <button type="button" class="btn sm" onClick={() => snooze(f.entry.id, Date.now() + 90 * 60_000)}>Yes, still on it</button>
-        {f.options.map((o) => (
-          <button type="button" class="btn sm primary-soft" key={o.at} title={o.why} onClick={() => endForgotten(f.entry.id, o.at, true)}>
-            End at {fmtTime(o.at)} <span class="sub small">· {o.label}</span>
-          </button>
-        ))}
         <button type="button" class="btn sm primary-soft" onClick={() => ui.openCatchUp(f.entry.id)} title="Show what happened since, in one place">Catch up…</button>
-        <button type="button" class="btn sm" onClick={() => { setCustom(!custom); if (!time) setTime(toLocalInput(Math.min(now, f.entry.start + HOUR)).slice(11)); }} aria-expanded={custom}>
-          Pick the time…
-        </button>
       </div>
-      {custom && (
-        <div class="forgot-custom">
-          <label class="sr" for="forgot-time">End time</label>
-          <input id="forgot-time" class="ctl mono" type="time" value={time} onInput={(e) => setTime(e.currentTarget.value)} />
-          <button type="button" class="btn sm primary" disabled={!valid} onClick={() => { endForgotten(f.entry.id, pick(time), false); setCustom(false); }}>End here</button>
-          {time && !valid && <span class="sub small">Pick a time after {startStr.slice(11)} and not in the future.</span>}
-        </div>
-      )}
+      <EndSlider f={f} now={now} />
     </section>
+  );
+}
+
+/** Drag to the time it really ended, then "End here". Nothing changes until the button is pressed. */
+function EndSlider({ f, now }: { f: Forgotten; now: number }) {
+  const start = f.entry.start;
+  const room = Math.max(1, Math.floor((now - start) / MIN));
+  const first = f.options[0]?.at ?? Math.min(now, start + (f.typical ?? HOUR));
+  const [min, setMin] = useState(() => { const st = room > 180 ? 5 : 1; return Math.min(room, Math.max(st, Math.round((first - start) / MIN / st) * st)); });
+  const v = Math.min(min, room);
+  const at = start + v * MIN;
+  return (
+    <div class="forgot-end">
+      <label class="sr" for="forgot-slide">Drag to the time it really ended</label>
+      <input id="forgot-slide" class="cu-slider" type="range" min={room > 180 ? 5 : 1} max={room} step={room > 180 ? 5 : 1} value={v} onInput={(e) => setMin(Number(e.currentTarget.value))} aria-valuetext={`Ends at ${fmtTime(at)}, after ${fmtDuration(v * MIN)}`} />
+      <span class="forgot-at mono" aria-hidden="true">{fmtTime(at)}</span>
+      <button type="button" class="btn sm primary" onClick={() => endForgotten(f.entry.id, at, false)}>End here</button>
+    </div>
   );
 }
 

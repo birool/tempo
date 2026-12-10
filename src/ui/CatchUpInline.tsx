@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { catchUpSaved, closeCatchUp, finishAndSwitch, saveCatchUp, undoCatchUp } from '../actions';
+import { applyCatchUp, catchUpApplied, closeCatchUp, finishAndSwitch, undoCatchUp } from '../actions';
 import { store } from '../app';
-import { addItem, addSecondary, catchUpPlan, changeMinutes, changeSecMinutes, fromWords, layout, lengthOptions, moveItem, removeItem, removeSecondary, secondaryLines, setContext, setItemMinutes, setOriginMinutes, shiftSecStart, shiftStart, startCatchUp, summaryLines, type CatchUpState, type NewItem, type Row, type SecRow } from '../core/catchup';
+import { setAlso, addItem, catchUpPlan, changeMinutes, fromWords, layout, lengthOptions, moveItem, removeItem, setOriginMinutes, setItemMinutes, shiftStart, startCatchUp, summaryLines, type CatchUpState, type NewItem, type Row } from '../core/catchup';
+import { cleanCtx, contextChoices } from '../core/layers';
 import { pickerItems, type PickItem } from '../core/picker';
 import { guessCategory, reconstruct } from '../core/reconstruct';
 import { todayKey } from '../core/tasks';
@@ -17,7 +18,7 @@ export function CatchUpInline() {
   const { catchUp } = useUi();
   if (!catchUp) return null;
   const origin = store.snap.entries[catchUp.entryId];
-  if (!origin || (origin.end !== null && !catchUpSaved(origin.id))) return null;
+  if (!origin || (origin.end !== null && !catchUpApplied(origin.id))) return null;
   return <Sheet key={catchUp.n} entryId={catchUp.entryId} pending={catchUp.pending} />;
 }
 
@@ -30,15 +31,14 @@ const nudges = [-10, -5, 5, 10];
 function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<ReturnType<typeof useUi>['catchUp']>['pending'] }) {
   const s = useData();
   const box = useRef<HTMLElement>(null);
-  const [saved, setSaved] = useState(false);
+  const [applied, setApplied] = useState(false);
+  const [ctx, setCtx] = useState<string | null>(null);
   useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   const origin = store.snap.entries[entryId];
   // The period is fixed when the sheet opens, so nothing slides under your finger.
   const now0 = useRef(Date.now()).current;
   const [st, setSt] = useState<CatchUpState>(() => startCatchUp(s.entries(), origin, s.categories(), now0));
-  const [custom, setCustom] = useState(true);
   const [startOpen, setStartOpen] = useState<string | null>(null);
-  const [secHost, setSecHostState] = useState('');
   const [text, setText] = useState('');
   const [notes, setNotes] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
@@ -51,9 +51,20 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
   const lines = summaryLines(st);
   const room = Math.floor((st.limit - origin.start) / MIN);
   const cat = s.category(origin.categoryId);
-  /** Changes are collected here. Nothing is written until "Save all changes". */
-  const edit = (f: (x: CatchUpState) => CatchUpState) => setSt((x) => f(x));
-  const confirm = () => { if (lay.ok && !saved && saveCatchUp(st, pending)) setSaved(true); };
+  /** Every change is applied right away (the first one ends the forgotten timer); nothing is written before that. */
+  const edit = (f: (x: CatchUpState) => CatchUpState) => {
+    const next = f(st);
+    setSt(next);
+    if (layout(next).ok && applyCatchUp(next, pending, ctx)) setApplied(true);
+  };
+  /** The slider only moves the proposal until "End here"; once applied, it updates as you drag. */
+  const scrub = (min: number) => { if (applied) edit((x) => setOriginMinutes(x, min)); else setSt((x) => setOriginMinutes(x, min)); };
+  const confirm = () => { if (lay.ok && applyCatchUp(st, pending, ctx)) setApplied(true); };
+  const chooseCtx = (name: string | null) => {
+    const v = name ? cleanCtx(name) || null : null;
+    setCtx(v);
+    if (applied && lay.ok) applyCatchUp(st, pending, v);
+  };
   const add = (n: NewItem) => edit((x) => addItem(x, n, s.entries(), s.categories()));
 
   const place = (words = text) => {
@@ -61,6 +72,7 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
     const r = reconstruct(words, { day: startOfDay(origin.start), now: now0, categories: s.categories(), entries: s.entries() });
     const out = fromWords(st, r.items, s.categories(), s.entries());
     setSt(out.st);
+    if (layout(out.st).ok && applyCatchUp(out.st, pending, ctx)) setApplied(true);
     setNotes([...r.notes.filter((n) => !/spaced out/.test(n)), ...out.notes]);
   };
   const talk = () => {
@@ -90,10 +102,10 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
       <div class="cu-body">
         <header class="cu-head">
           <h3 id="cu-title" class="eyebrow">Catch up</h3>
-          {!saved && <button type="button" class="icon-btn" aria-label="Discard and close" onClick={closeCatchUp}><Icon name="x" /></button>}
+          {!applied && <button type="button" class="icon-btn" aria-label="Not now" onClick={closeCatchUp}><Icon name="x" /></button>}
         </header>
 
-        {pending && !saved && (
+        {pending && !applied && (
           <div class="cu-pending">
             <span>You were about to start <strong>{pending.title || 'something new'}</strong>.</span>
             <button type="button" class="btn sm primary-soft" onClick={() => finishAndSwitch(entryId, pending)}>I just finished it. Switch now</button>
@@ -108,27 +120,22 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
             <span class="sub small">started {clock(origin.start, now0)} · recorded {fmtDuration(now0 - origin.start)}</span>
           </div>
           <h3 id="cu-q" class="cu-q">When did this actually end?</h3>
-          <div class="tr-chips cu-lengths" role="group" aria-label="How long it really lasted">
+          <div class="cu-endrow">
+            <label class="sr" for="cu-slide">Drag to the time it ended</label>
+            <input id="cu-slide" class="cu-slider" type="range" min={slide} max={room} step={slide} value={st.originMinutes} onInput={(e) => scrub(Number(e.currentTarget.value))} aria-valuetext={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`} />
+            {!applied && (
+              <button type="button" class="btn sm primary" disabled={!lay.ok} onClick={confirm}>
+                {pending ? 'End here & switch' : 'End here'}
+              </button>
+            )}
+          </div>
+          <div class="tr-chips cu-lengths" role="group" aria-label="Quick lengths">
             {lengthOptions(st).map((min) => (
-              <button key={min} type="button" class={`chip${st.originMinutes === min ? ' on' : ''}${usualMin === min ? ' usual' : ''}`} aria-pressed={st.originMinutes === min} onClick={() => { edit((x) => setOriginMinutes(x, min)); setCustom(false); }}>
-                {min < 60 ? `${min} min` : `${min / 60} h`}{usualMin === min ? ' · usual' : ''}
+              <button key={min} type="button" class={`chip sm${st.originMinutes === min ? ' on' : ''}${usualMin === min ? ' usual' : ''}`} aria-pressed={st.originMinutes === min} onClick={() => edit((x) => setOriginMinutes(x, min))}>
+                {min < 60 ? `${min}m` : min % 60 === 0 ? `${min / 60}h` : `${Math.floor(min / 60)}h ${min % 60}m`}{usualMin === min ? ' · usual' : ''}
               </button>
             ))}
-            {/* <button type="button" class={`chip${custom ? ' on' : ''}`} aria-pressed={custom} onClick={() => setCustom(!custom)}>Other…</button> */}
           </div>
-          {custom && (
-            <>
-            <div class="cu-fine">
-            <label class="sr" for="cu-slide">Fine-tune how long it lasted</label>
-            <span class="sub small">Fine-tune</span>
-            <input id="cu-slide" class="cu-slider" type="range" min={1} max={room} step={slide} value={st.originMinutes} onInput={(e) => edit((x) => setOriginMinutes(x, Number(e.currentTarget.value)))} aria-valuetext={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`} />
-          </div>
-            <div class="cu-custom">
-              <label for="cu-min" class="sub small">Minutes</label>
-              <input id="cu-min" class="ctl mono" type="number" inputMode="numeric" min={1} max={room} value={st.originMinutes} onInput={(e) => { const v = Number(e.currentTarget.value); if (v > 0) edit((x) => setOriginMinutes(x, v)); }} />
-            </div>
-            </>
-          )}
           <p class="cu-end" aria-live="polite">
             Ended at <strong class="mono">{clock(lay.originEnd, now0)}</strong> · {fmtDuration(st.originMinutes * MIN)}
             {!st.originFirm && <span class="est-tag" title="Tempo’s guess. Tap a length to set it yourself.">{st.usual ? (st.usual.from === 'history' ? 'your usual' : 'typical') : 'a guess'}</span>}
@@ -140,34 +147,18 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
         <section class="cu-card" aria-labelledby="cu-after">
           <h3 id="cu-after" class="cu-q">What did you do afterwards?</h3>
           <Suggestions st={st} onAdd={add} counts={st.items} />
-          <Where st={st} edit={edit} />
         </section>
+
+        {/* where you were: asked once for the whole period */}
+        <ContextPick value={ctx} onChange={chooseCtx} at={now0} />
 
         {/* 3. the timeline they make */}
         {(lay.rows.length > 0) && (
           <ol class="cu-rows" aria-label="Reconstructed timeline">
-            {lay.rows.map((r) => <RowView key={r.id} r={r} ref0={now0} open={startOpen === r.id} onToggle={() => setStartOpen(startOpen === r.id ? null : r.id)} edit={edit} count={st.items.length} index={st.items.findIndex((x) => x.id === r.item?.id)} />)}
+            {lay.rows.map((r) => <RowView key={r.id} also={(t) => r.item && edit((x) => setAlso(x, (r.item as NonNullable<Row['item']>).id, t))} r={r} ref0={now0} open={startOpen === r.id} onToggle={() => setStartOpen(startOpen === r.id ? null : r.id)} edit={edit} count={st.items.length} index={st.items.findIndex((x) => x.id === r.item?.id)} />)}
           </ol>
         )}
         {lay.problems.map((p) => <p key={p} class="cu-problem" role="alert">{p}</p>)}
-
-        {/* 3b. what happened at the same time: laid over the list, never added to it */}
-        <details class="cu-words" open={st.secs.length > 0}>
-          <summary>Something at the same time?</summary>
-          <p class="sub small">Alongside an activity, like chatting while working. It is saved as secondary and adds no time.</p>
-          <label class="sub small" for="cu-host">During</label>
-          <select id="cu-host" class="ctl" value={secHost} onChange={(e) => setSecHostState(e.currentTarget.value)}>
-            <option value="">{st.items.length ? `${st.items.at(-1)?.title} (last)` : `${origin.title || 'the first activity'}`}</option>
-            <option value="origin">{origin.title || 'The first activity'}</option>
-            {st.items.map((it) => <option key={it.id} value={it.id}>{it.title}</option>)}
-          </select>
-          <Suggestions st={st} onAdd={(n) => edit((x) => addSecondary(x, n, s.entries(), s.categories(), secHost || undefined))} counts={st.secs} idKey="cu-search-side" />
-          {lay.secRows.length > 0 && (
-            <ol class="cu-rows" aria-label="Alongside">
-              {lay.secRows.map((r) => <SecView key={r.id} r={r} ref0={now0} edit={edit} />)}
-            </ol>
-          )}
-        </details>
 
         <details class="cu-words">
           <summary>Or say what happened</summary>
@@ -192,27 +183,17 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
               <li key={i} class={l.unclassified ? 'unclassified' : ''}><span>{l.label}</span><span class="mono">{fmtDuration(l.ms)}</span></li>
             ))}
           </ul>
-          {plan.context && <p class="sub small">Where: <strong>{plan.context.title}</strong> · {clock(plan.context.start, now0)}–{fmtTime(plan.context.end)} · not counted as time</p>}
-          {secondaryLines(st).length > 0 && (
-            <>
-              <p class="sub small">Alongside (not added to the time)</p>
-              <ul>{secondaryLines(st).map((l, i) => <li key={i}><span>{l.label} <span class="sub small">during {l.during}</span></span><span class="mono">{fmtDuration(l.ms)}</span></li>)}</ul>
-            </>
-          )}
           <p class="cu-total">Total reconstructed period: <strong>{fmtDuration(plan.total)}</strong>{(plan.originEstimated || plan.create.some((c) => c.estimated)) ? ' · estimated times are marked as estimates' : ''}</p>
         </section>
 
         <footer class="cu-foot">
-          {!saved ? (
+          {!applied ? (
             <>
-              <button type="button" class="btn primary" disabled={!lay.ok} onClick={confirm}>
-                {pending ? `Save all changes and switch to ${pending.title || 'it'}` : 'Save all changes'}
-              </button>
-              <button type="button" class="btn ghost" onClick={() => box.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })}>Continue editing</button>
+              <button type="button" class="btn ghost" onClick={closeCatchUp}>Not now</button>
             </>
           ) : (
             <>
-              <span class="cu-saved" role="status">Saved{(plan.originEstimated || plan.create.some((c) => c.estimated)) ? ' · estimates are marked' : ''}</span>
+              <span class="cu-saved" role="status">Saved as you go{(plan.originEstimated || plan.create.some((c) => c.estimated)) ? ' · estimates are marked' : ''}</span>
               <span class="spacer" />
               <button type="button" class="btn ghost" onClick={undoCatchUp}>Undo all</button>
               <button type="button" class="btn primary" onClick={closeCatchUp}>Done</button>
@@ -225,7 +206,7 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
 }
 
 /** One-tap choices: recent and usual for the hour first, then your open tasks, then a way to name something new. */
-function Suggestions({ st, onAdd, counts, idKey = 'cu-search' }: { st: CatchUpState; onAdd: (n: NewItem) => void; counts: { title: string; taskId?: string }[]; idKey?: string }) {
+function Suggestions({ st, onAdd, counts }: { st: CatchUpState; onAdd: (n: NewItem) => void; counts: CatchUpState['items'] }) {
   const s = useData();
   const [q, setQ] = useState('');
   const at = st.origin.start + st.originMinutes * MIN;
@@ -279,9 +260,9 @@ function Suggestions({ st, onAdd, counts, idKey = 'cu-search' }: { st: CatchUpSt
         ))}
       </div>
       <div class="cu-custom">
-        <label class="sr" for={idKey}>Search or add a new activity</label>
+        <label class="sr" for="cu-search">Search or add a new activity</label>
         <input
-          id={idKey} class="ctl" type="text" maxLength={80} placeholder="Search, or + New activity" value={q} autocomplete="off"
+          id="cu-search" class="ctl" type="text" maxLength={80} placeholder="Search, or + New activity" value={q} autocomplete="off"
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const hit = list.find((x) => x.title.toLowerCase() === q.trim().toLowerCase()); if (hit) { onAdd(fromPick(hit)); setQ(''); } else custom(q.trim()); } }}
         />
@@ -291,7 +272,7 @@ function Suggestions({ st, onAdd, counts, idKey = 'cu-search' }: { st: CatchUpSt
   );
 }
 
-function RowView({ r, ref0, open, onToggle, edit, count, index }: { r: Row; ref0: number; open: boolean; onToggle: () => void; edit: (f: (x: CatchUpState) => CatchUpState) => void; count: number; index: number }) {
+function RowView({ also, r, ref0, open, onToggle, edit, count, index }: { also: (t: string) => void; r: Row; ref0: number; open: boolean; onToggle: () => void; edit: (f: (x: CatchUpState) => CatchUpState) => void; count: number; index: number }) {
   const s = useData();
   if (r.kind === 'gap') {
     return (
@@ -313,6 +294,7 @@ function RowView({ r, ref0, open, onToggle, edit, count, index }: { r: Row; ref0
         <span class="swatch lg" style={{ background: catColor(it.categoryId ? s.category(it.categoryId) : undefined) }} />
         <span class="cu-name">{it.title}
           {it.taskId && <span class="tag">task</span>}
+          {it.also && <span class="tag" title="Also going on; not added to the time">+ {it.also}</span>}
           {project && <span class="tag">{project.name}</span>}
           {r.estimated && r.fits && <span class="est-tag" title="Worked out by Tempo; saved as an estimate">estimate</span>}
         </span>
@@ -337,6 +319,8 @@ function RowView({ r, ref0, open, onToggle, edit, count, index }: { r: Row; ref0
           <label class="sr" for={`cu-len-${it.id}`}>Minutes</label>
           <input id={`cu-len-${it.id}`} class="ctl mono cu-len" type="number" inputMode="numeric" min={1} value={it.minutes} onInput={(e) => { const v = Number(e.currentTarget.value); if (v > 0) edit((x) => setItemMinutes(x, it.id, v)); }} />
           <span class="sub small">min</span>
+          <label class="sr" for={`cu-also-${it.id}`}>Also doing during this</label>
+          <input id={`cu-also-${it.id}`} class="ctl cu-also" type="text" maxLength={80} placeholder="Also doing…" defaultValue={it.also ?? ''} onChange={(e) => also(e.currentTarget.value)} />
         </div>
       )}
       {!r.fits && <p class="cu-problem">No room before the next recorded entry.</p>}
@@ -344,64 +328,23 @@ function RowView({ r, ref0, open, onToggle, edit, count, index }: { r: Row; ref0
   );
 }
 
-/** Where it all happened: one context for the whole period, picked from the ones used before or named once. Optional. */
-function Where({ st, edit }: { st: CatchUpState; edit: (f: (x: CatchUpState) => CatchUpState) => void }) {
+/** One optional choice for the whole period: you enter the café once, not for every activity. */
+function ContextPick({ value, onChange, at }: { value: string | null; onChange: (v: string | null) => void; at: number }) {
   const s = useData();
   const [q, setQ] = useState('');
-  const recent = useMemo(() => {
-    const n = new Map<string, { title: string; count: number; last: number }>();
-    for (const c of s.contexts()) {
-      const k = c.title.trim().toLowerCase();
-      if (!k) continue;
-      const prev = n.get(k);
-      n.set(k, { title: prev?.title ?? c.title, count: (prev?.count ?? 0) + 1, last: Math.max(prev?.last ?? 0, c.start) });
-    }
-    return [...n.values()].sort((a, b) => b.count - a.count || b.last - a.last).slice(0, 5);
-  }, [store.getVersion()]);
-  const choose = (t: string) => { edit((x) => setContext(x, x.context?.toLowerCase() === t.toLowerCase() ? null : t)); setQ(''); };
+  const { choices } = useMemo(() => contextChoices(s.entries(), at), [at, store.getVersion()]);
+  const typed = cleanCtx(q);
   return (
-    <div class="cu-choices cu-where">
-      <h4 class="sub small">Where were you? (optional)</h4>
-      <div class="pk-chips" role="group" aria-label="Where it happened">
-        {recent.map((r) => (
-          <button key={r.title} type="button" class={`pill pk-chip${st.context?.toLowerCase() === r.title.toLowerCase() ? ' picked' : ''}`} aria-pressed={st.context?.toLowerCase() === r.title.toLowerCase()} onClick={() => choose(r.title)}>
-            <span class="pill-main">{r.title}</span>
-          </button>
+    <section class="cu-ctxrow" aria-label="Where you were">
+      <span class="cu-ctxlbl">Where? <span class="opt-note">optional, for the whole period</span></span>
+      <div class="chips">
+        {choices.slice(0, 4).map((c) => (
+          <button key={c.ctx} type="button" class={`chip sm${value === c.ctx ? ' on' : ''}`} aria-pressed={value === c.ctx} onClick={() => onChange(value === c.ctx ? null : c.ctx)}>{c.ctx}</button>
         ))}
-        {st.context && !recent.some((r) => r.title.toLowerCase() === st.context?.toLowerCase()) && (
-          <button type="button" class="pill pk-chip picked" aria-pressed onClick={() => edit((x) => setContext(x, null))}><span class="pill-main">{st.context}</span><span class="pill-sub">×</span></button>
-        )}
+        {value && !choices.some((c) => c.ctx === value) && <button type="button" class="chip sm on" aria-pressed onClick={() => onChange(null)}>{value}</button>}
+        <label class="sr" for="cu-ctx">New context</label>
+        <input id="cu-ctx" class="ctl cu-ctxin" type="text" maxLength={40} placeholder="+ Café, Office…" value={q} autocomplete="off" onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && typed) { e.preventDefault(); onChange(typed); setQ(''); } }} onBlur={() => { if (typed) { onChange(typed); setQ(''); } }} />
       </div>
-      <div class="cu-custom">
-        <label class="sr" for="cu-where">Name a place or circumstance</label>
-        <input id="cu-where" class="ctl" type="text" maxLength={60} placeholder="Café, Office, With friends…" value={q} autocomplete="off" onInput={(e) => setQ(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); choose(q.trim()); } }} />
-        {q.trim() && <button type="button" class="btn sm primary-soft" onClick={() => choose(q.trim())}><Icon name="plus" size={13} /> Use “{q.trim()}”</button>}
-      </div>
-      {st.context && <p class="sub small">Saved once for the whole period. It groups the activities and is not counted as time.</p>}
-    </div>
-  );
-}
-
-function SecView({ r, ref0, edit }: { r: SecRow; ref0: number; edit: (f: (x: CatchUpState) => CatchUpState) => void }) {
-  const it = r.sec;
-  return (
-    <li class={`cu-row side${r.fits ? '' : ' nofit'}`}>
-      <div class="cu-row-main">
-        <span class="cu-when mono">{clock(r.start, ref0)}–{fmtTime(r.end)}</span>
-        <span class="cu-name">{it.title} <span class="tag">alongside {r.hostTitle}</span>{r.estimated && r.fits && <span class="est-tag">estimate</span>}</span>
-        <span class="cu-dur mono">{fmtDuration(r.end - r.start)}</span>
-      </div>
-      <div class="cu-controls">
-        <span class="cu-step" role="group" aria-label={`Length of ${it.title}`}>
-          {[-5, 5].map((d) => <button key={d} type="button" class="mini" aria-label={`${d > 0 ? 'Add' : 'Take off'} ${Math.abs(d)} minutes`} onClick={() => edit((x) => changeSecMinutes(x, it.id, d))}>{d > 0 ? `+${d}` : `−${-d}`}m</button>)}
-        </span>
-        <span class="cu-step" role="group" aria-label={`Start of ${it.title}`}>
-          {[-5, 5].map((d) => <button key={d} type="button" class="mini" aria-label={`Start ${Math.abs(d)} minutes ${d > 0 ? 'later' : 'earlier'}`} onClick={() => edit((x) => shiftSecStart(x, it.id, d))}>{d > 0 ? 'later' : 'earlier'}</button>)}
-        </span>
-        <span class="cu-ops"><button type="button" class="mini" aria-label={`Remove ${it.title}`} onClick={() => edit((x) => removeSecondary(x, it.id))}><Icon name="x" size={14} /></button></span>
-      </div>
-      {!r.fits && <p class="cu-problem">No room during that activity.</p>}
-    </li>
+    </section>
   );
 }
