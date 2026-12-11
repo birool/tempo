@@ -62,6 +62,9 @@ function MiniTimer() {
       <button type="button" class="icon-btn" aria-label={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
         <Icon name={paused ? 'play' : 'pause'} size={15} />
       </button>
+      <button type="button" class="icon-btn" aria-label="Catch up" title="Reconstruct forgotten time" onClick={() => ui.openCatchUp(e.id)}>
+        <Icon name="clock" size={15} />
+      </button>
       <button type="button" class="icon-btn stop" aria-label="Stop and save" onClick={() => stopTimer()}>
         <Icon name="stop" size={13} />
       </button>
