@@ -255,11 +255,9 @@ function RunningCard({ e }: { e: Entry }) {
         <button type="button" class="btn ghost ico" aria-label="Switch activity" title="Switch activity" onClick={() => ui.set({ palette: true })}>
           <Icon name="switch" size={24} /> <span class="blbl">Switch</span>
         </button>
-        {elapsed >= 45 * MIN && (
-          <button type="button" class="btn ghost ico" aria-label="Forgot to stop?" title="Forgot to stop? Tell Tempo what really happened since this started" onClick={() => ui.openCatchUp(e.id)}>
-            <Icon name="clock" size={24} /> <span class="blbl">Forgot to stop?</span>
-          </button>
-        )}
+        <button type="button" class="btn ghost ico" aria-label="Catch up" title="Reconstruct what happened since this timer started" onClick={() => ui.openCatchUp(e.id)}>
+          <Icon name="clock" size={24} /> <span class="blbl">Catch up</span>
+        </button>
         <button type="button" class="btn ghost ico" aria-label="Discard" title="Discard this timer" onClick={discardTimer}>
           <Icon name="trash" size={24} /> <span class="blbl">Discard</span>
         </button>
