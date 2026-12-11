@@ -103,3 +103,19 @@ src/core/persist copy.ts is a stray copy of persist.ts and can be deleted.
 
 - Two buttons ("Yes, still on it", "Catch up…") and, beneath them on one row, a slider with the chosen end time and a small "End here" button on the right. The old "End at …" and "Pick the time…" buttons are gone. The time you pick is treated as your own (not an estimate).
 - Fixed: sliders that step by 5 (timers over 3 h) could not land on whole hours because the step counted from 1; they now step from 5.
+
+## Step 15c — one card for "Still going?" and catch-up
+
+- A timer that looks forgotten now opens the catch-up inline automatically (no "Catch up…" button, no second step). The card: question and "Yes, still on it" (hides it 90 min), slider + time + End here, quick length chips, "What did you do afterwards?" (activities, tasks, search), optional "Where?". First tap on a chip or End here applies and the timer is stopped; later taps update in place; Undo all / Done.
+- Switching activity while a timer is far overrun opens the same card with "End here & switch" (or "I just finished it. Switch now").
+- The review summary and unclassified row appear only after the first change. Undo also snoozes the question so it does not reappear at once.
+
+## Step 15d — Fix: Start did nothing on older Samsung Internet
+
+- Cause: `Array.prototype.at` (used when drawing a running timer) does not exist before Chromium 92 / Samsung Internet 16, so starting a timer threw and the screen never updated.
+- Fix: `src/polyfills.ts`, loaded first, fills `at`, `findLast`, `findLastIndex`, `Object.hasOwn`, `replaceAll` only when missing. Test: `test/e2e-old-browser.cjs` removes those built-ins and checks Start still works.
+
+## Step 15e — Fix: Start did nothing in the chat preview
+
+- Cause: the preview frame is sandboxed without `allow-forms`, and browsers then refuse a form submit before any `submit` event fires, so Start (a submit button) and Enter did nothing. Console: "Blocked form submission … sandboxed".
+- Fix: `src/forms.ts` runs the form's own `submit` event for submit-button clicks and Enter (still honouring field validation); nothing else changes. Test: `test/e2e-sandbox.cjs` loads Tempo in a sandboxed iframe (confirmed failing before, passing now).

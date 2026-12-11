@@ -64,7 +64,7 @@ export interface UiState {
   /** The day-recall dialog: which day, and an optional first line of text. `n` restarts it. */
   reconstruct: { day: number; text?: string; n: number } | null;
   /** The catch-up sheet for a timer that was left running, and what the person was starting when it opened (if anything). */
-  catchUp: { entryId: string; pending: StartInput | null; n: number } | null;
+  catchUp: { entryId: string; pending: StartInput | null; n: number; auto?: boolean } | null;
   /** The "My day and activities" dialog and the tab it opened on. */
   voice: VoiceView | null;
   myDay: { tab: 'day' | 'activities' | 'data'; n: number } | null;
@@ -124,8 +124,8 @@ class UiStore {
   openProjectEditor(id: ID | 'new' = 'new', preset?: Partial<Project>): void {
     this.set({ projectEditor: { id, preset }, palette: false });
   }
-  openCatchUp(entryId: string, pending: StartInput | null = null): void {
-    this.set({ catchUp: { entryId, pending, n: Date.now() }, palette: false, view: 'today', day: startOfDay(Date.now()) });
+  openCatchUp(entryId: string, pending: StartInput | null = null, auto = false): void {
+    this.set({ catchUp: { entryId, pending, n: Date.now(), ...(auto ? { auto: true } : {}) }, palette: false, view: 'today', day: startOfDay(Date.now()) });
   }
   openReconstruct(day = this.state.day, text?: string): void {
     this.set({ reconstruct: { day, text, n: Date.now() }, palette: false });

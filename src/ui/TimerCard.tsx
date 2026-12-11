@@ -229,9 +229,9 @@ function RunningCard({ e }: { e: Entry }) {
         ) : (
           <div class="subclock">Started {fmtTime(e.start)}{breaks > 0 ? ` · ${fmtDuration(breaks)} on breaks` : ''}</div>
         )}
-        <div class="run-cat">
+        {/* <div class="run-cat">
           <CategoryCombobox id="run-cat" variant="pill" value={catText} onChange={setCatText} onCommit={setRunningCategory} placeholder="No category" label="Category of the running timer" />
-        </div>
+        </div> */}
       </div>
 
       <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? `${cat.name}, add a title` : 'Add a title'} ariaLabel="Title" onCommit={(title) => patchRunning({ title })} />
@@ -246,7 +246,7 @@ function RunningCard({ e }: { e: Entry }) {
 
       <div class="actions run-actions">
         <button type="button" class="btn stop lg" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); stopTimer(); }}>
-          <Icon name="stop" size={14} /> <span class="blbl">Stop <span class="hidein375">  &amp; save</span></span>
+          <Icon name="stop" size={24} /> <span class="blbl">Stop </span>
         </button>
         <button type="button" class="btn lg ico" aria-label={paused ? 'Resume' : 'Pause'} title={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
           <Icon name={paused ? 'play' : 'pause'} size={15} /> <span class="blbl">{paused ? 'Resume' : 'Pause'}</span>
@@ -482,27 +482,63 @@ export function SmartStart() {
   };
 
   return (
-    <div class="smart" role="group" aria-label={label}>
-      <span class="smart-label">{label}</span>
-      {offsets.length > 1 && (
-        <span class="seg smart-ago" role="group" aria-label={running ? 'When did you switch?' : 'When did you start?'}>
-          {offsets.map((m) => (
-            <button key={m} type="button" class={`seg-btn${ago === m ? ' on' : ''}`} aria-pressed={ago === m} onClick={() => setAgo(m)}>{m === 0 ? 'Now' : m >= 60 ? `${m / 60} h ago` : `${m} min ago`}</button>
-          ))}
-        </span>
-      )}
-      {items.map((x) => {
-        const c = x.categoryId ? s.category(x.categoryId) : s.categories().find((k) => k.name === x.categoryName);
-        const usualNext = x.reason.startsWith('After');
-        return (
-          <button type="button" class={`pill pk-chip ${x.source}${usualNext ? ' next' : ''}`} key={x.key} title={x.reason} onClick={() => begin(x)}>
-            <span class="swatch" style={{ background: catColor(c) }} />
-            <span class="pill-main">{x.title}</span>
-            <span class="pill-sub">{usualNext ? 'usually next' : x.categoryName && x.categoryName !== x.title ? x.categoryName : ''}</span>
+    
+<div class="smart" role="group" aria-label={label}>
+  <div class="smart-time-row">
+    <span class="smart-label">{label}</span>
+
+    {offsets.length > 1 && (
+      <span
+        class="seg smart-ago"
+        role="group"
+        aria-label={running ? 'When did you switch?' : 'When did you start?'}
+      >
+        {offsets.map((m) => (
+          <button
+            key={m}
+            type="button"
+            class={`seg-btn${ago === m ? ' on' : ''}`}
+            aria-pressed={ago === m}
+            onClick={() => setAgo(m)}
+          >
+            {m === 0 ? 'Now' : m >= 60 ? `${m / 60} h ago` : `${m} min`}
           </button>
-        );
-      })}
-    </div>
+        ))}
+      </span>
+    )}
+  </div>
+
+  <div class="smart-suggestions">
+    {items.map((x) => {
+      const c = x.categoryId
+        ? s.category(x.categoryId)
+        : s.categories().find((k) => k.name === x.categoryName);
+
+      const usualNext = x.reason.startsWith('After');
+
+      return (
+        <button
+          type="button"
+          class={`pill pk-chip ${x.source}${usualNext ? ' next' : ''}`}
+          key={x.key}
+          title={x.reason}
+          onClick={() => begin(x)}
+        >
+          <span class="swatch" style={{ background: catColor(c) }} />
+          <span class="pill-main">{x.title}</span>
+          <span class="pill-sub">
+            {usualNext
+              ? 'usually next'
+              : x.categoryName && x.categoryName !== x.title
+                ? x.categoryName
+                : ''}
+          </span>
+        </button>
+      );
+    })}
+  </div>
+</div>
+
   );
 }
 

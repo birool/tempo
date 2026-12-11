@@ -1,4 +1,6 @@
 // src\main.tsx
+import './polyfills';
+import './forms';
 import { render } from 'preact';
 import { store } from './app';
 import { detectAway } from './core/away';

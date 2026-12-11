@@ -1,5 +1,6 @@
 import { store } from './app';
 import type { RoutinePlan } from './core/routine';
+import { snooze } from './ui/quiet';
 import { cleanCtx, openSecondary, secondaryProblem } from './core/layers';
 import { catchUpPlan, suspiciousOnSwitch, type CatchUpState } from './core/catchup';
 import { carryForThread, cleanData, resolveFields } from './core/fields';
@@ -220,6 +221,7 @@ export function undoCatchUp(): void {
   if (!ss) return;
   catchSession = null;
   const now = Date.now();
+  snooze(ss.before.id, now + 90 * 60_000);
   if (ss.started) store.removeEntry(ss.started, now);
   ss.made.forEach((id) => store.removeEntry(id, now));
   if (store.reopen(ss.before.id, now)) store.updateEntry(ss.before.id, { pauses: ss.before.pauses, corrected: ss.before.corrected, certainty: ss.before.certainty }, now);

@@ -13,13 +13,14 @@ import { catColor } from './helpers';
 import { useData, useUi } from './hooks';
 import { Icon } from './icons';
 import { dictate, voiceSupported } from './voice';
+import { snooze } from './quiet';
 
 export function CatchUpInline() {
   const { catchUp } = useUi();
   if (!catchUp) return null;
   const origin = store.snap.entries[catchUp.entryId];
   if (!origin || (origin.end !== null && !catchUpApplied(origin.id))) return null;
-  return <Sheet key={catchUp.n} entryId={catchUp.entryId} pending={catchUp.pending} />;
+  return <Sheet key={catchUp.n} entryId={catchUp.entryId} pending={catchUp.pending} auto={!!catchUp.auto} />;
 }
 
 /** A clock time, with the weekday when it is not the same calendar day as `ref` (a catch-up can cross midnight). */
@@ -28,12 +29,12 @@ const clock = (ts: number, ref: number): string =>
 
 const nudges = [-10, -5, 5, 10];
 
-function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<ReturnType<typeof useUi>['catchUp']>['pending'] }) {
+function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullable<ReturnType<typeof useUi>['catchUp']>['pending']; auto: boolean }) {
   const s = useData();
   const box = useRef<HTMLElement>(null);
   const [applied, setApplied] = useState(false);
   const [ctx, setCtx] = useState<string | null>(null);
-  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
+  useEffect(() => { if (!auto) box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   const origin = store.snap.entries[entryId];
   // The period is fixed when the sheet opens, so nothing slides under your finger.
   const now0 = useRef(Date.now()).current;
@@ -96,14 +97,32 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
 
   const usualMin = st.usual ? Math.round(st.usual.ms / MIN) : null;
   const slide = room > 180 ? 5 : 1;
+  const prompt = !pending && !applied;
+  /** "Yes, still on it" / "Not now": hide the question for a while (a switch you started is cancelled). */
+  const dismiss = () => { snooze(entryId, Date.now() + 90 * 60_000); closeCatchUp(); };
 
   return (
-    <section class="card panel cu-inline" ref={box} aria-labelledby="cu-title">
+    <section class={`card panel cu-inline${prompt ? ' forgot' : ''}${auto ? ' still' : ''}`} ref={box} aria-labelledby="cu-title">
       <div class="cu-body">
+        
         <header class="cu-head">
-          <h3 id="cu-title" class="eyebrow">Catch up</h3>
-          {!applied && <button type="button" class="icon-btn" aria-label="Not now" onClick={closeCatchUp}><Icon name="x" /></button>}
+          {prompt ? (
+            <div class="cu-ask">
+                <h3 id="cu-title" class="eyebrow"><Icon name="alert" size={13} /> Still going?</h3>
+              </div>
+          ) : (
+            <h3 id="cu-title" class="eyebrow">{applied ? 'Caught up' : 'Catch up'}</h3>
+          )}
+          {!applied && (prompt
+            ? <button type="button" class="btn sm" onClick={dismiss}>Yes, still on it</button>
+            : <button type="button" class="icon-btn" aria-label="Not now" onClick={dismiss}><Icon name="x" /></button>)}
+
+             <p class="forgot-q"><strong>{origin.title || 'This timer'}</strong> has been running for {fmtDuration(now0 - origin.start)}, since {clock(origin.start, now0)}.</p>
+              <p class="sub small">{usualMin ? `It usually takes you about ${fmtDuration(usualMin * MIN)}. ` : ''}Nothing changes unless you choose.</p>
+            
         </header>
+
+
 
         {pending && !applied && (
           <div class="cu-pending">
@@ -114,21 +133,13 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
 
         {/* 1. the activity that was left running */}
         <section class="cu-card" aria-labelledby="cu-q">
-          <div class="cu-who">
+          {!prompt && <div class="cu-who">
             <span class="swatch lg" style={{ background: catColor(cat) }} />
             <strong>{origin.title || 'This timer'}</strong>
             <span class="sub small">started {clock(origin.start, now0)} · recorded {fmtDuration(now0 - origin.start)}</span>
-          </div>
+          </div>}
           <h3 id="cu-q" class="cu-q">When did this actually end?</h3>
-          <div class="cu-endrow">
-            <label class="sr" for="cu-slide">Drag to the time it ended</label>
-            <input id="cu-slide" class="cu-slider" type="range" min={slide} max={room} step={slide} value={st.originMinutes} onInput={(e) => scrub(Number(e.currentTarget.value))} aria-valuetext={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`} />
-            {!applied && (
-              <button type="button" class="btn sm primary" disabled={!lay.ok} onClick={confirm}>
-                {pending ? 'End here & switch' : 'End here'}
-              </button>
-            )}
-          </div>
+          
           <div class="tr-chips cu-lengths" role="group" aria-label="Quick lengths">
             {lengthOptions(st).map((min) => (
               <button key={min} type="button" class={`chip sm${st.originMinutes === min ? ' on' : ''}${usualMin === min ? ' usual' : ''}`} aria-pressed={st.originMinutes === min} onClick={() => edit((x) => setOriginMinutes(x, min))}>
@@ -136,6 +147,17 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
               </button>
             ))}
           </div>
+          <div class="cu-endrow">
+            <label class="sr" for="cu-slide">Drag to the time it ended</label>
+            <input id="cu-slide" class="cu-slider" type="range" min={slide} max={room} step={slide} value={st.originMinutes} onInput={(e) => scrub(Number(e.currentTarget.value))} aria-valuetext={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`} />
+            
+            {!applied && (
+              <button type="button" class="btn sm primary" disabled={!lay.ok} onClick={confirm}>
+                {pending ? 'End here & switch' : 'End here'}
+              </button>
+            )}
+          </div>
+
           <p class="cu-end" aria-live="polite">
             Ended at <strong class="mono">{clock(lay.originEnd, now0)}</strong> · {fmtDuration(st.originMinutes * MIN)}
             {!st.originFirm && <span class="est-tag" title="Tempo’s guess. Tap a length to set it yourself.">{st.usual ? (st.usual.from === 'history' ? 'your usual' : 'typical') : 'a guess'}</span>}
@@ -153,7 +175,7 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
         <ContextPick value={ctx} onChange={chooseCtx} at={now0} />
 
         {/* 3. the timeline they make */}
-        {(lay.rows.length > 0) && (
+        {(lay.rows.length > 0 && (applied || st.items.length > 0)) && (
           <ol class="cu-rows" aria-label="Reconstructed timeline">
             {lay.rows.map((r) => <RowView key={r.id} also={(t) => r.item && edit((x) => setAlso(x, (r.item as NonNullable<Row['item']>).id, t))} r={r} ref0={now0} open={startOpen === r.id} onToggle={() => setStartOpen(startOpen === r.id ? null : r.id)} edit={edit} count={st.items.length} index={st.items.findIndex((x) => x.id === r.item?.id)} />)}
           </ol>
@@ -177,19 +199,19 @@ function Sheet({ entryId, pending }: { entryId: string; pending: NonNullable<Ret
         </details>
 
         {/* 4. review, then one save */}
-        <section class="cu-summary" aria-label="Summary of the period">
+        {applied && <section class="cu-summary" aria-label="Summary of the period">
           <ul>
             {lines.map((l, i) => (
               <li key={i} class={l.unclassified ? 'unclassified' : ''}><span>{l.label}</span><span class="mono">{fmtDuration(l.ms)}</span></li>
             ))}
           </ul>
           <p class="cu-total">Total reconstructed period: <strong>{fmtDuration(plan.total)}</strong>{(plan.originEstimated || plan.create.some((c) => c.estimated)) ? ' · estimated times are marked as estimates' : ''}</p>
-        </section>
+        </section>}
 
         <footer class="cu-foot">
           {!applied ? (
             <>
-              <button type="button" class="btn ghost" onClick={closeCatchUp}>Not now</button>
+              {pending && <button type="button" class="btn ghost" onClick={dismiss}>Not now</button>}
             </>
           ) : (
             <>

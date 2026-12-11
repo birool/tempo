@@ -103,8 +103,8 @@
 .fp-head { display: flex; justify-content: space-between; align-items: center; }
 .fp-head label { font-size: 12.5px; font-weight: 500; color: var(--fg-2); }
 
-.smart { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
-.smart-label { margin-right: 4px; }
+
+
 .pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13.5px; max-width: 100%; transition: border-color .15s, background .15s; }
 .pill:hover { border-color: var(--accent); background: var(--accent-soft); }
 .pill-main { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -257,8 +257,7 @@
 .inbox-main { flex: 1; min-width: 0; display: grid; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; padding: 0; }
 .inbox-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-link { padding: 2px 2px 6px; }
-.smart-ago { margin-right: 4px; }
-.smart-ago .seg-btn { padding: 3px 9px; font-size: 12px; }
+
 
 /* Recall your day */
 .sheet.wide .dlg { width: min(860px, 94vw); }
@@ -381,12 +380,18 @@
 /* ---- smart catch-up ---- */
 .cu-inline { display: grid; }
 .cu-body { display: grid; gap: 12px; }
-.cu-head { display: flex; justify-content: space-between; align-items: center; }
+.cu-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+}
 .cu-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; bottom: 0; background: var(--surface); padding-top: 8px; }
 .cu-foot .primary { flex: 1 1 auto; }
 .cu-saved { font-size: 13px; color: var(--fg-2); }
 .cu-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2, var(--surface)); }
-.cu-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; }
+.cu-card { display: grid; gap: 10px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.cu-card:first-of-type { border-top: 0; padding-top: 0; }
 .cu-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cu-q { margin: 0; font-size: 15px; font-weight: 650; }
 
@@ -488,7 +493,102 @@
 .forgot-at { flex: 0 0 auto; font-size: 13px; color: var(--fg-2); }
 .forgot-end .btn { flex: 0 0 auto; }
 
-@media (max-width: 375px) {
-  .combo-pill { max-width: 155px; }
-  .hidein375 { display: none; }
+
+
+.cu-ask { display: grid; gap: 2px; min-width: 0; }
+.cu-ask .forgot-q { margin: 2px 0 0; }
+.cu-ask .sub { margin: 0; }
+.cu-at { flex: 0 0 auto; font-size: 13px; color: var(--fg-2); }
+.cu-inline.still { animation: none; }
+
+
+.cu-head .cu-ask,
+.cu-head > #cu-title {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.cu-head > .btn,
+.cu-head > .icon-btn {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+.cu-head > .forgot-q,
+.cu-head > .sub {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.cu-head > .forgot-q {
+  font-size: 1.02rem;
+}
+
+.cu-head > .sub {
+  margin-top: -5px;
+}
+
+
+
+.smart {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+
+.smart-time-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.smart-label {
+  margin: 0;
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+.smart-ago {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+
+.smart-ago .seg-btn {
+  flex: none;
+  height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.smart-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.smart-suggestions .pk-chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.smart-suggestions .pill-main {
+  min-width: 0;
+}
+
+.smart-suggestions .pill-sub {
+  flex: none;
 }
