@@ -1,0 +1,12 @@
+{
+  "name": "tempo-test-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.57.0"
+  }
+}

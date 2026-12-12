@@ -198,8 +198,14 @@ export function applyCatchUp(st: CatchUpState, pending: StartInput | null, ctx: 
     const existing = ss.made.get(c.id);
     const certainty = c.estimated ? ('estimated' as const) : undefined;
     const secondary = c.also ? [{ id: `${c.id}-also`, title: c.also, categoryId: null, start: c.start, end: c.end }] : undefined;
-    if (existing) store.updateEntry(existing, { start: c.start, end: c.end, title: c.title, categoryId: c.categoryId, certainty, ctx: ctx ?? undefined, secondary }, t);
-    else {
+    if (existing) store.updateEntry(existing, { start: c.start, end: c.running ? null : c.end, title: c.title, categoryId: c.categoryId, certainty, ctx: ctx ?? undefined, secondary }, t);
+    else if (c.running) {
+      // The last thing is still going on: it becomes the current timer, started when it really began.
+      const e = startTimer({ title: c.title, categoryId: c.categoryId, data: {}, start: c.start, ...(c.projectId ? { projectId: c.projectId } : {}), ...(c.taskId ? { taskId: c.taskId } : {}), ...(ctx ? { ctx } : {}) });
+      if (c.estimated || c.also) store.updateEntry(e.id, { ...(c.estimated ? { certainty: 'estimated' as const } : {}), ...(c.also ? { secondary: [{ id: `${c.id}-also`, title: c.also, categoryId: null, start: c.start, end: t }] } : {}) }, t);
+      snooze(e.id, t + 90 * 60_000); // it was started in the past on purpose: don't ask "still going?" about it
+      ss.made.set(c.id, e.id);
+    } else {
       const e = store.logEntry({ title: c.title, categoryId: c.categoryId, data: {}, ...(c.projectId ? { projectId: c.projectId } : {}), ...(c.taskId ? { taskId: c.taskId } : {}), start: c.start, end: c.end, source: 'gap' }, t);
       if (c.estimated || ctx || c.also) store.updateEntry(e.id, { ...(c.estimated ? { certainty: 'estimated' as const } : {}), ...(ctx ? { ctx } : {}), ...(c.also ? { secondary: [{ id: `${c.id}-also`, title: c.also, categoryId: null, start: c.start, end: c.end }] } : {}) }, t);
       ss.made.set(c.id, e.id);
@@ -215,7 +221,7 @@ export function applyCatchUp(st: CatchUpState, pending: StartInput | null, ctx: 
   return true;
 }
 
-/** Put everything back as it was before the first tap: new entries removed, started timer removed, the old timer running again. */
+/** Put everything back as it was before the first tap: new entries removed, started timer removed, the old timer running again. The card stays open. */
 export function undoCatchUp(): void {
   const ss = catchSession;
   if (!ss) return;
@@ -224,9 +230,21 @@ export function undoCatchUp(): void {
   snooze(ss.before.id, now + 90 * 60_000);
   if (ss.started) store.removeEntry(ss.started, now);
   ss.made.forEach((id) => store.removeEntry(id, now));
-  if (store.reopen(ss.before.id, now)) store.updateEntry(ss.before.id, { pauses: ss.before.pauses, corrected: ss.before.corrected, certainty: ss.before.certainty }, now);
-  else ui.toast('Another timer is running, so the old one can’t be reopened.');
-  ui.set({ catchUp: null });
+  if (store.reopen(ss.before.id, now)) {
+    store.updateEntry(ss.before.id, { pauses: ss.before.pauses, corrected: ss.before.corrected, certainty: ss.before.certainty }, now);
+    // Stay where you were: the card remains open with what you had chosen, so a different answer is one tap away.
+    const cur = ui.state.catchUp;
+    ui.set({ catchUp: cur ? { ...cur } : null });
+  } else {
+    ui.toast('Another timer is running, so the old one can’t be reopened.');
+    ui.set({ catchUp: null });
+  }
+}
+
+/** "Resume": the forgotten timer was still going after all. Everything is put back and the card closes. */
+export function resumeTimer(): void {
+  undoCatchUp();
+  closeCatchUp();
 }
 
 /** Close the inline card; what has been applied stays. */

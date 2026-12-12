@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
+import { applyTimelineEdit, patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
 import { store } from '../app';
 import { fold, matchActivity } from '../core/activities';
 import { carryForThread, fieldsForEntry, formatValue, isEmptyValue } from '../core/fields';
 import { commonMatch, pickerItems } from '../core/picker';
+import { resizeStart } from '../core/timeline-edit';
 import { rememberedData, type StartSuggestion } from '../core/suggest';
 import { buildThreads, findThread, recap, searchThreads } from '../core/threads';
 import { activeMs, breakMs, findOverlaps, fmtClock, fmtDuration, fmtTime, fmtWhen, isPaused, MIN, startOfDay } from '../core/time';
@@ -198,6 +199,25 @@ function Continuity({ e, cat }: { e: Entry; cat: Category | undefined }) {
 
 /* ---------- running ---------- */
 
+/** Right after a start: "it was actually earlier?" in one tap, instead of choosing a time before starting. */
+function StartedEarlier({ e, now }: { e: Entry; now: number }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden || isPaused(e) || now - e.createdAt > 5 * MIN) return null;
+  const back = (min: number) => {
+    const r = resizeStart(store.entries(), e, e.start - min * MIN, now, { step: MIN });
+    if (r.changed.length) applyTimelineEdit(r, 'Moved');
+    else ui.toast(r.stoppedBy ? `Can't go back further: ${entryName(r.stoppedBy)} is there` : 'No room to go back further');
+  };
+  return (
+    <div class="started-earlier" role="group" aria-label="Started earlier than now?">
+      <span class="sub small">Started earlier?</span>
+      {[5, 15, 30, 60].map((m) => <button key={m} type="button" class="chip sm" onClick={() => back(m)}>−{m < 60 ? `${m}m` : '1h'}</button>)}
+      <button type="button" class="icon-btn sm" aria-label="Hide" onClick={() => setHidden(true)}><Icon name="x" size={14} /></button>
+    </div>
+  );
+}
+
+
 function RunningCard({ e }: { e: Entry }) {
   const s = useData();
   const now = useNow(1000);
@@ -234,6 +254,8 @@ function RunningCard({ e }: { e: Entry }) {
         </div> */}
       </div>
 
+      <StartedEarlier e={e} now={now} />
+
       <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? `${cat.name}, add a title` : 'Add a title'} ariaLabel="Title" onCommit={(title) => patchRunning({ title })} />
 
       <LinkedTask taskId={e.taskId} projectId={e.projectId} />
@@ -255,11 +277,9 @@ function RunningCard({ e }: { e: Entry }) {
         <button type="button" class="btn ghost ico" aria-label="Switch activity" title="Switch activity" onClick={() => ui.set({ palette: true })}>
           <Icon name="switch" size={24} /> <span class="blbl">Switch</span>
         </button>
-        {elapsed >= 45 * MIN && (
-          <button type="button" class="btn ghost ico" aria-label="Forgot to stop?" title="Forgot to stop? Tell Tempo what really happened since this started" onClick={() => ui.openCatchUp(e.id)}>
-            <Icon name="clock" size={24} /> <span class="blbl">Forgot to stop?</span>
-          </button>
-        )}
+        <button type="button" class="btn ghost ico" aria-label="Catch up" title="Reconstruct what happened since this timer started" onClick={() => ui.openCatchUp(e.id)}>
+          <Icon name="clock" size={24} /> <span class="blbl">Catch up</span>
+        </button>
         <button type="button" class="btn ghost ico" aria-label="Discard" title="Discard this timer" onClick={discardTimer}>
           <Icon name="trash" size={24} /> <span class="blbl">Discard</span>
         </button>
@@ -457,8 +477,6 @@ export function SmartStart() {
   const s = useData();
   const now = useNow(60_000);
   const running = s.running();
-  // "I actually started a while ago": a second tap on a chip, never reaching back into the previous entry.
-  const [ago, setAgo] = useState(0);
   const norm = (t: string) => t.trim().toLowerCase();
   const version = store.getVersion();
   const hour = new Date(now).getHours();
@@ -471,14 +489,11 @@ export function SmartStart() {
   );
   if (!items.length) return null;
   const label = running ? 'Switch to' : 'Start';
-  const room = running ? now - running.start : lastDone ? now - (lastDone.end as number) : 24 * 60 * MIN;
-  const offsets = (running ? [0, 5, 15, 30] : [0, 10, 30, 60]).filter((m) => m === 0 || room > (m + 1) * MIN);
   const begin = (x: (typeof items)[number]) => {
     const t = Date.now();
     const categoryId = x.categoryId ?? (x.categoryName ? store.ensureCategory(x.categoryName, t).id : null);
     const sug: StartSuggestion = { key: x.key, title: x.title, categoryId, data: x.data ?? {}, tags: x.tags ?? [], ...(x.projectId ? { projectId: x.projectId } : {}), score: 0, last: 0 };
-    startFromSuggestion(sug, ago * MIN);
-    setAgo(0);
+    startFromSuggestion(sug, 0);
   };
 
   return (
@@ -487,25 +502,6 @@ export function SmartStart() {
   <div class="smart-time-row">
     <span class="smart-label">{label}</span>
 
-    {offsets.length > 1 && (
-      <span
-        class="seg smart-ago"
-        role="group"
-        aria-label={running ? 'When did you switch?' : 'When did you start?'}
-      >
-        {offsets.map((m) => (
-          <button
-            key={m}
-            type="button"
-            class={`seg-btn${ago === m ? ' on' : ''}`}
-            aria-pressed={ago === m}
-            onClick={() => setAgo(m)}
-          >
-            {m === 0 ? 'Now' : m >= 60 ? `${m / 60} h ago` : `${m} min`}
-          </button>
-        ))}
-      </span>
-    )}
   </div>
 
   <div class="smart-suggestions">

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tempo Test Lab</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101310;--panel:#191e1a;--line:#303a32;--muted:#9aa79c;--text:#edf3ed;--green:#9bd4a4;--red:#ff9c91;--blue:#a8c9f5}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+    main{max-width:980px;margin:0 auto;padding:28px 20px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+    h1{font-size:26px;margin:0;font-weight:650;letter-spacing:-.6px}.sub{color:var(--muted);font-size:13px;margin-top:3px}
+    .status{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--blue)}
+    .status.completed{color:var(--green)}.status.failed{color:var(--red)}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+    .panel h2{font-size:16px;margin:0 0 14px}.steps{display:grid;gap:10px}
+    .step{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
+    .num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#29332b;color:var(--muted);font-size:12px}
+    .step.done .num{background:#25432d;color:var(--green)}.step.current{border-color:#668b6d;background:#1d2920}
+    .step strong{display:block;font-size:14px}.step small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+    .tag{font-size:11px;color:var(--muted)}.step.done .tag{color:var(--green)}
+    .controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+    button{border:1px solid var(--line);background:#252d27;color:var(--text);border-radius:10px;padding:10px 15px;font:inherit;font-size:13px;cursor:pointer}
+    button.primary{background:#b8dfbd;color:#122015;border-color:#b8dfbd;font-weight:650}button:disabled{opacity:.35;cursor:not-allowed}
+    select{background:#252d27;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px}
+    .error{white-space:pre-wrap;color:var(--red);font:12px/1.5 ui-monospace,monospace;max-height:260px;overflow:auto}
+    .logs{display:grid;gap:7px;max-height:280px;overflow:auto}.log{font-size:12px;color:var(--muted);display:grid;grid-template-columns:78px 1fr;gap:8px}
+    .log.success{color:var(--green)}.log.error{color:var(--red)}.target{font:12px ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
+    .note{font-size:12px;color:var(--muted);margin-top:14px}
+    .tempo-frame{padding:0;overflow:hidden}.tempo-frame iframe{display:block;width:100%;height:780px;border:0;background:#fff}.frame-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--line)}.frame-head small{color:var(--muted)}
+    @media(max-width:600px){main{padding:18px 12px}.top{align-items:flex-start;flex-direction:column}.step{grid-template-columns:28px 1fr}.tag{grid-column:2}}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>Tempo Test Lab</h1><div class="sub">Visible browser simulation · isolated test data · step-by-step control</div></div>
+    <div id="status" class="status">Idle</div>
+  </header>
+
+  <section class="panel tempo-frame" id="tempoPanel">
+    <div class="frame-head"><strong>Live Tempo browser</strong><small>Only loaded inside the isolated automation browser</small></div>
+    <div id="tempoMount"><p class="note" style="padding:0 18px 12px">Tempo will appear here in the separate, isolated test browser window.</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Test scenario · First timer journey</h2>
+    <div id="steps" class="steps"></div>
+
+    <div class="panel" style="margin-top:16px;background:#141a15">
+      <h2>Individual browser actions</h2>
+      <div id="actionProgress" class="note">Waiting for test browser.</div>
+      <div id="actions" class="steps"></div>
+    </div>
+
+    <p class="note">The embedded Tempo view runs in an isolated Chromium session. Your normal browser profile and its Tempo data are untouched.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Controller</h2>
+    <div class="controls">
+      <button id="start" class="primary">Open test browser</button>
+      <button id="play" disabled>Play</button>
+      <button id="pause" disabled>Pause</button>
+      <button id="back" disabled>← Previous action</button>
+      <button id="next" disabled>Next action →</button>
+      <button id="backStep" disabled>← Previous step</button>
+      <button id="nextStep" disabled>Next step →</button>
+      <button id="restart" disabled>Restart</button>
+      <label class="tag">Speed
+        <select id="speed">
+          <option value="1500">Slow</option>
+          <option value="900" selected>Normal</option>
+          <option value="300">Fast</option>
+        </select>
+      </label>
+      <button id="close" disabled>Close browser</button>
+    </div>
+    <p class="note">Back restores the saved browser checkpoint before the previous step. It does not rely on the browser's Back button.</p>
+    <div class="note">Target: <span id="target" class="target">http://127.0.0.1:8787</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Activity log</h2>
+    <div id="logs" class="logs"><div class="sub">Open the test browser to begin.</div></div>
+  </section>
+
+  <section id="failurePanel" class="panel" hidden>
+    <h2>Failure details</h2>
+    <div id="error" class="error"></div>
+    <p id="artifact" class="note"></p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+async function send(name, payload={}) {
+  await fetch('/api/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  await refresh();
+}
+$('start').onclick=()=>send('start');
+$('play').onclick=()=>send('play');
+$('pause').onclick=()=>send('pause');
+$('back').onclick=()=>send('back');
+$('next').onclick=()=>send('next');
+$('backStep').onclick=()=>send('backStep');
+$('nextStep').onclick=()=>send('nextStep');
+$('restart').onclick=()=>send('restart');
+$('close').onclick=()=>send('close');
+$('speed').onchange=(e)=>send('speed',{value:e.target.value});
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function refresh(){
+  const r=await fetch('/api/state',{cache:'no-store'}); const s=await r.json();
+  $('status').textContent=s.status; $('status').className='status '+s.status;
+  $('target').textContent=s.target;
+  $('steps').innerHTML=s.steps.map((x,i)=>`
+  <div class="step ${x.done?'done':''} ${x.current?'current':''}">
+    <div class="num">${x.done?'✓':i+1}</div>
+    <div>
+      <strong>${esc(x.name)}</strong>
+      <small>${esc(x.detail)}</small>
+    </div>
+    <span class="tag">${x.done?'PASSED':x.current?'CURRENT':'WAITING'}</span>
+  </div>
+`).join('');
+
+const current = s.currentAction;
+
+$('actionProgress').textContent = current
+  ? `Action ${s.actionIndex + 1} of ${s.totalActions} · Step ${current.stepIndex + 1} of ${s.steps.length}`
+  : `All ${s.totalActions} actions completed.`;
+
+$('actions').innerHTML = s.steps.flatMap((step, stepIndex) =>
+  step.actions.map((action, actionIndex) => `
+    <div class="step ${action.done?'done':''} ${action.current?'current':''}">
+      <div class="num">${action.done?'✓':stepIndex + 1 + '.' + (actionIndex + 1)}</div>
+      <div>
+        <strong>${esc(action.name)}</strong>
+        <small>${esc(action.detail)}</small>
+      </div>
+      <span class="tag">${action.done?'DONE':action.current?'NEXT':'WAITING'}</span>
+    </div>
+  `)
+).join('');
+  $('logs').innerHTML=s.logs.length?s.logs.map(x=>`<div class="log ${x.type}"><span>${esc(x.at)}</span><span>${esc(x.message)}</span></div>`).join(''):'<div class="sub">No activity yet.</div>';
+  $('start').disabled=s.busy||s.status==='starting';
+  $('play').disabled=s.busy||s.playing||s.status==='idle'||s.status==='completed'||s.status==='failed';
+  $('pause').disabled=!s.playing;
+  $('back').disabled=!s.canBack;
+  $('next').disabled=!s.canNext||s.playing;
+  $('backStep').disabled=!s.canBackStep;
+  $('nextStep').disabled=!s.canNextStep||s.playing;
+  $('restart').disabled=s.status==='idle'||s.busy;
+  $('close').disabled=s.status==='idle';
+  $('failurePanel').hidden=s.status!=='failed';
+  $('error').textContent=s.error||'';
+  $('artifact').textContent=s.screenshot?'Screenshot: '+s.screenshot:'Failure artifacts are saved in test-lab/artifacts/.';
+}
+if (new URLSearchParams(location.search).get('automation') === '1') {
+  const frame = document.createElement('iframe');
+  frame.id = 'tempoFrame';
+  frame.src = 'http://127.0.0.1:8787';
+  frame.title = 'Tempo application';
+  $('tempoMount').replaceChildren(frame);
+}
+refresh(); setInterval(refresh,600);
+</script>
+</body>
+</html>

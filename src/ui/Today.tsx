@@ -125,7 +125,7 @@ function WeekCard() {
 }
 
 export function Today() {
-  const { day } = useUi();
+  const { day, catchUp } = useUi();
   const now = useNow(15_000);
   const isToday = day === startOfDay(now);
   const draft = isToday ? addEntryDefaults(now) : { start: atHour(day, 12), end: atHour(day, 12) + 30 * MIN };
@@ -138,7 +138,8 @@ export function Today() {
         <ForgottenCard />
         <InboxCard />
         <DayChangeNudge />
-        <SmartStart />
+        {/* The catch-up card already offers the same activities, so the "Switch to" row would only repeat it. */}
+        {!catchUp && <SmartStart />}
         <TodayTasks />
       </div>
       <aside class="area-side">

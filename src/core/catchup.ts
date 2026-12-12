@@ -81,6 +81,8 @@ export interface SeqItem {
   startAt?: number;
   /** The person set this length (or start) themselves. */
   firm: boolean;
+  /** Still going on right now: only the last item can be, and it then runs to the present instead of ending. */
+  running?: boolean;
 }
 
 export interface CatchUpState {
@@ -106,6 +108,8 @@ export interface Row {
   estimated: boolean;
   /** False when there is no room left for it before `limit`. */
   fits: boolean;
+  /** Left running: it carries on as the current timer. */
+  running?: boolean;
 }
 
 export interface Layout {
@@ -163,6 +167,11 @@ export function addItem(st: CatchUpState, n: NewItem, entries: Entry[], categori
   const item: SeqItem = { id: nid(), title: n.title, categoryId: n.categoryId, minutes, firm: false, ...(n.projectId ? { projectId: n.projectId } : {}), ...(n.taskId ? { taskId: n.taskId } : {}) };
   return { ...st, items: [...st.items, item] };
 }
+
+/** Only when nothing recorded comes after the forgotten timer can the last thing you did still be going on. */
+export const canRunLast = (st: CatchUpState): boolean => st.limit >= st.now - MIN;
+
+export const setRunning = (st: CatchUpState, id: string, on: boolean): CatchUpState => ({ ...st, items: st.items.map((x) => (x.id === id ? { ...x, running: on || undefined } : x)) });
 
 export const removeItem = (st: CatchUpState, id: string): CatchUpState => ({ ...st, items: st.items.filter((x) => x.id !== id) });
 
@@ -228,7 +237,8 @@ export function layout(st: CatchUpState): Layout {
   const problems: string[] = [];
   let cursor = originEnd;
   let firm = st.originFirm;
-  for (const it of st.items) {
+  for (const [i, it] of st.items.entries()) {
+    const run = !!it.running && i === st.items.length - 1 && canRunLast(st);
     let start = cursor;
     let startFirm = firm;
     if (it.startAt !== undefined && it.startAt > cursor) {
@@ -236,11 +246,11 @@ export function layout(st: CatchUpState): Layout {
       start = it.startAt;
       startFirm = true;
     }
-    const end = Math.min(start + it.minutes * MIN, st.limit);
+    const end = run ? st.limit : Math.min(start + it.minutes * MIN, st.limit);
     const fits = start + FIVE <= st.limit;
     if (!fits) problems.push(`There is no room for ${it.title} before ${new Date(st.limit).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Shorten something above it, or remove it.`);
-    else if (end < start + it.minutes * MIN) problems.push(`${it.title} was cut short to end at the limit.`);
-    rows.push({ kind: 'item', id: it.id, start, end: Math.max(start, end), item: it, estimated: !(startFirm && it.firm), fits });
+    else if (!run && end < start + it.minutes * MIN) problems.push(`${it.title} was cut short to end at the limit.`);
+    rows.push({ kind: 'item', id: it.id, start, end: Math.max(start, end), item: it, estimated: !(startFirm && it.firm && !run) && !(run && startFirm), fits, ...(run ? { running: true } : {}) });
     cursor = Math.max(cursor, end);
     firm = it.firm;
   }
@@ -251,7 +261,7 @@ export function layout(st: CatchUpState): Layout {
 export interface CatchUpPlan {
   stopAt: number;
   originEstimated: boolean;
-  create: { id: string; also?: string; title: string; categoryId: ID | null; projectId?: ID; taskId?: ID; start: number; end: number; estimated: boolean }[];
+  create: { id: string; running?: boolean; also?: string; title: string; categoryId: ID | null; projectId?: ID; taskId?: ID; start: number; end: number; estimated: boolean }[];
   unclassified: { start: number; end: number }[];
   /** From when the forgotten timer began to the end of the last thing. */
   total: number;
@@ -264,7 +274,7 @@ export function catchUpPlan(st: CatchUpState): CatchUpPlan {
   for (const r of l.rows) {
     if (r.kind === 'gap') unclassified.push({ start: r.start, end: r.end });
     else if (r.item && r.fits && r.end - r.start >= MIN) {
-      create.push({ id: r.item.id, ...(r.item.also ? { also: r.item.also } : {}), title: r.item.title, categoryId: r.item.categoryId, ...(r.item.projectId ? { projectId: r.item.projectId } : {}), ...(r.item.taskId ? { taskId: r.item.taskId } : {}), start: r.start, end: r.end, estimated: r.estimated });
+      create.push({ id: r.item.id, ...(r.running ? { running: true } : {}), ...(r.item.also ? { also: r.item.also } : {}), title: r.item.title, categoryId: r.item.categoryId, ...(r.item.projectId ? { projectId: r.item.projectId } : {}), ...(r.item.taskId ? { taskId: r.item.taskId } : {}), start: r.start, end: r.end, estimated: r.estimated });
     }
   }
   const last = l.rows.length ? l.rows[l.rows.length - 1].end : l.originEnd;

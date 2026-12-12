@@ -1,0 +1,784 @@
+{
+  "step": 1,
+  "name": "Start a real timer",
+  "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('textbox', { name: 'What are you doing?' }) to be visible\u001b[22m\n\n    at Object.run (F:\\Apache\\htdocs\\tempo2\\test-lab\\server.mjs:25:19)\n    at executeNext (F:\\Apache\\htdocs\\tempo2\\test-lab\\server.mjs:235:16)\n    at playLoop (F:\\Apache\\htdocs\\tempo2\\test-lab\\server.mjs:277:11)\n    at command (F:\\Apache\\htdocs\\tempo2\\test-lab\\server.mjs:323:31)\n    at Server.<anonymous> (F:\\Apache\\htdocs\\tempo2\\test-lab\\server.mjs:360:10)",
+  "snapshot": {
+    "entries": {
+      "sample-0-0": {
+        "id": "sample-0-0",
+        "title": "Morning run",
+        "categoryId": "cat-exercise",
+        "tags": [],
+        "start": 1797049800000,
+        "end": 1797052200000,
+        "pauses": [],
+        "data": {
+          "exerciseType": "Run",
+          "intensity": 3,
+          "distance": 5
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-1": {
+        "id": "sample-0-1",
+        "title": "Atomic Habits",
+        "categoryId": "cat-reading",
+        "tags": [],
+        "start": 1797053400000,
+        "end": 1797054900000,
+        "pauses": [],
+        "data": {
+          "book": "Atomic Habits",
+          "pages": [
+            120,
+            138
+          ]
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-2": {
+        "id": "sample-0-2",
+        "title": "Timeline view prototype",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1797055800000,
+        "end": 1797061200000,
+        "pauses": [],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development",
+          "priority": "High"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-3": {
+        "id": "sample-0-3",
+        "title": "Weekly sync",
+        "categoryId": "cat-meetings",
+        "tags": [],
+        "start": 1797062700000,
+        "end": 1797065400000,
+        "pauses": [],
+        "data": {
+          "meetingType": "Team",
+          "participants": [
+            "Ada",
+            "Mert"
+          ]
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-4": {
+        "id": "sample-0-4",
+        "title": "Lunch",
+        "categoryId": "cat-rest",
+        "tags": [],
+        "start": 1797067800000,
+        "end": 1797070200000,
+        "pauses": [],
+        "data": {},
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-5": {
+        "id": "sample-0-5",
+        "title": "API client refactor",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1797070500000,
+        "end": 1797078600000,
+        "pauses": [
+          {
+            "start": 1797073800000,
+            "end": 1797074700000
+          }
+        ],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-6": {
+        "id": "sample-0-6",
+        "title": "Spanish past tense drills",
+        "categoryId": "cat-learning",
+        "tags": [],
+        "start": 1797081000000,
+        "end": 1797084000000,
+        "pauses": [],
+        "data": {
+          "subject": "Spanish",
+          "resource": "Language app",
+          "progress": 40
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-0-7": {
+        "id": "sample-0-7",
+        "title": "Cooking dinner",
+        "categoryId": "cat-household",
+        "tags": [],
+        "start": 1797089400000,
+        "end": 1797091200000,
+        "pauses": [],
+        "data": {},
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-1-0": {
+        "id": "sample-1-0",
+        "title": "Morning run",
+        "categoryId": "cat-exercise",
+        "tags": [],
+        "start": 1796963400000,
+        "end": 1796965800000,
+        "pauses": [],
+        "data": {
+          "exerciseType": "Run",
+          "intensity": 3,
+          "distance": 5
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-1-2": {
+        "id": "sample-1-2",
+        "title": "Timeline view prototype",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1796969400000,
+        "end": 1796974800000,
+        "pauses": [],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development",
+          "priority": "High"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-1-3": {
+        "id": "sample-1-3",
+        "title": "Weekly sync",
+        "categoryId": "cat-meetings",
+        "tags": [],
+        "start": 1796976300000,
+        "end": 1796979000000,
+        "pauses": [],
+        "data": {
+          "meetingType": "Team",
+          "participants": [
+            "Ada",
+            "Mert"
+          ]
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-1-5": {
+        "id": "sample-1-5",
+        "title": "API client refactor",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1796984100000,
+        "end": 1796992200000,
+        "pauses": [
+          {
+            "start": 1796987400000,
+            "end": 1796988300000
+          }
+        ],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-1-6": {
+        "id": "sample-1-6",
+        "title": "Spanish past tense drills",
+        "categoryId": "cat-learning",
+        "tags": [],
+        "start": 1796994600000,
+        "end": 1796997600000,
+        "pauses": [],
+        "data": {
+          "subject": "Spanish",
+          "resource": "Language app",
+          "progress": 40
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-2-0": {
+        "id": "sample-2-0",
+        "title": "Morning run",
+        "categoryId": "cat-exercise",
+        "tags": [],
+        "start": 1796877000000,
+        "end": 1796879400000,
+        "pauses": [],
+        "data": {
+          "exerciseType": "Run",
+          "intensity": 3,
+          "distance": 5
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-2-2": {
+        "id": "sample-2-2",
+        "title": "Timeline view prototype",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1796883000000,
+        "end": 1796888400000,
+        "pauses": [],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development",
+          "priority": "High"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-2-3": {
+        "id": "sample-2-3",
+        "title": "Weekly sync",
+        "categoryId": "cat-meetings",
+        "tags": [],
+        "start": 1796889900000,
+        "end": 1796892600000,
+        "pauses": [],
+        "data": {
+          "meetingType": "Team",
+          "participants": [
+            "Ada",
+            "Mert"
+          ]
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-2-5": {
+        "id": "sample-2-5",
+        "title": "API client refactor",
+        "categoryId": "cat-work",
+        "tags": [],
+        "start": 1796897700000,
+        "end": 1796905800000,
+        "pauses": [
+          {
+            "start": 1796901000000,
+            "end": 1796901900000
+          }
+        ],
+        "data": {
+          "project": "Tempo",
+          "workType": "Development"
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      },
+      "sample-2-6": {
+        "id": "sample-2-6",
+        "title": "Spanish past tense drills",
+        "categoryId": "cat-learning",
+        "tags": [],
+        "start": 1796908200000,
+        "end": 1796911200000,
+        "pauses": [],
+        "data": {
+          "subject": "Spanish",
+          "resource": "Language app",
+          "progress": 40
+        },
+        "note": "",
+        "source": "sample",
+        "createdAt": 1797104263520,
+        "updatedAt": 1797104263520
+      }
+    },
+    "categories": {
+      "cat-work": {
+        "id": "cat-work",
+        "name": "Work",
+        "color": 6,
+        "aliases": [
+          "working",
+          "dev",
+          "coding"
+        ],
+        "fields": [
+          {
+            "key": "project",
+            "label": "Project",
+            "type": "text",
+            "quick": true,
+            "remember": true,
+            "placeholder": "Which project?"
+          },
+          {
+            "key": "workType",
+            "label": "Work type",
+            "type": "select",
+            "options": [
+              "Development",
+              "Design",
+              "Research",
+              "Marketing",
+              "Administration"
+            ],
+            "quick": true
+          },
+          {
+            "key": "priority",
+            "label": "Priority",
+            "type": "select",
+            "options": [
+              "Low",
+              "Normal",
+              "High"
+            ],
+            "quick": true
+          },
+          {
+            "key": "deliverable",
+            "label": "Deliverable",
+            "type": "text",
+            "placeholder": "What will exist when this is done?"
+          },
+          {
+            "key": "outcome",
+            "label": "Outcome",
+            "type": "longtext",
+            "placeholder": "What came of it?"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-meetings": {
+        "id": "cat-meetings",
+        "name": "Meetings",
+        "color": 4,
+        "aliases": [
+          "meeting",
+          "sync",
+          "standup",
+          "call"
+        ],
+        "fields": [
+          {
+            "key": "meetingType",
+            "label": "Type",
+            "type": "select",
+            "options": [
+              "1:1",
+              "Team",
+              "Client",
+              "Interview",
+              "Planning",
+              "Review"
+            ],
+            "quick": true
+          },
+          {
+            "key": "participants",
+            "label": "Participants",
+            "type": "people",
+            "quick": true,
+            "placeholder": "Add a name"
+          },
+          {
+            "key": "project",
+            "label": "Project",
+            "type": "text",
+            "remember": true
+          },
+          {
+            "key": "agenda",
+            "label": "Agenda",
+            "type": "longtext"
+          },
+          {
+            "key": "decisions",
+            "label": "Decisions",
+            "type": "longtext"
+          },
+          {
+            "key": "actions",
+            "label": "Action items",
+            "type": "checklist"
+          },
+          {
+            "key": "followUp",
+            "label": "Follow-up date",
+            "type": "date"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-learning": {
+        "id": "cat-learning",
+        "name": "Learning",
+        "color": 1,
+        "aliases": [
+          "study",
+          "studying",
+          "learn",
+          "course",
+          "class"
+        ],
+        "fields": [
+          {
+            "key": "subject",
+            "label": "Subject",
+            "type": "text",
+            "quick": true,
+            "remember": true,
+            "placeholder": "What are you learning?"
+          },
+          {
+            "key": "resource",
+            "label": "Resource",
+            "type": "text",
+            "quick": true,
+            "remember": true,
+            "placeholder": "Course, video, paper…"
+          },
+          {
+            "key": "objective",
+            "label": "Objective",
+            "type": "text"
+          },
+          {
+            "key": "progress",
+            "label": "Progress",
+            "type": "number",
+            "unit": "%"
+          },
+          {
+            "key": "takeaways",
+            "label": "Key takeaways",
+            "type": "longtext"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-reading": {
+        "id": "cat-reading",
+        "name": "Reading",
+        "color": 3,
+        "aliases": [
+          "read",
+          "book"
+        ],
+        "fields": [
+          {
+            "key": "book",
+            "label": "Book or publication",
+            "type": "text",
+            "quick": true,
+            "remember": true,
+            "placeholder": "Title"
+          },
+          {
+            "key": "pages",
+            "label": "Pages",
+            "type": "range",
+            "unit": "p.",
+            "quick": true,
+            "remember": true
+          },
+          {
+            "key": "author",
+            "label": "Author",
+            "type": "text",
+            "remember": true
+          },
+          {
+            "key": "purpose",
+            "label": "Purpose",
+            "type": "select",
+            "options": [
+              "Pleasure",
+              "Study",
+              "Research",
+              "Skimming"
+            ]
+          },
+          {
+            "key": "highlights",
+            "label": "Highlights",
+            "type": "longtext"
+          },
+          {
+            "key": "takeaways",
+            "label": "Key takeaways",
+            "type": "longtext"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-exercise": {
+        "id": "cat-exercise",
+        "name": "Exercise",
+        "color": 2,
+        "aliases": [
+          "run",
+          "running",
+          "gym",
+          "workout",
+          "training",
+          "walk",
+          "yoga"
+        ],
+        "fields": [
+          {
+            "key": "exerciseType",
+            "label": "Type",
+            "type": "select",
+            "options": [
+              "Run",
+              "Walk",
+              "Strength",
+              "Cycling",
+              "Swim",
+              "Yoga",
+              "Mobility"
+            ],
+            "quick": true,
+            "remember": true
+          },
+          {
+            "key": "intensity",
+            "label": "Intensity",
+            "type": "rating",
+            "quick": true
+          },
+          {
+            "key": "distance",
+            "label": "Distance",
+            "type": "number",
+            "unit": "km",
+            "quick": true
+          },
+          {
+            "key": "sets",
+            "label": "Exercises, sets and reps",
+            "type": "longtext"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-travel": {
+        "id": "cat-travel",
+        "name": "Travel",
+        "color": 0,
+        "aliases": [
+          "commute",
+          "trip",
+          "flight",
+          "drive"
+        ],
+        "fields": [
+          {
+            "key": "destination",
+            "label": "Destination",
+            "type": "text",
+            "quick": true
+          },
+          {
+            "key": "transport",
+            "label": "Transport",
+            "type": "select",
+            "options": [
+              "Walk",
+              "Bike",
+              "Bus",
+              "Metro",
+              "Train",
+              "Car",
+              "Flight",
+              "Ferry"
+            ],
+            "quick": true
+          },
+          {
+            "key": "purpose",
+            "label": "Purpose",
+            "type": "text"
+          }
+        ],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-personal": {
+        "id": "cat-personal",
+        "name": "Personal",
+        "color": 5,
+        "aliases": [],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-health": {
+        "id": "cat-health",
+        "name": "Health",
+        "color": 2,
+        "aliases": [
+          "doctor",
+          "therapy",
+          "meditation"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-household": {
+        "id": "cat-household",
+        "name": "Household",
+        "color": 1,
+        "aliases": [
+          "chores",
+          "cleaning",
+          "cooking",
+          "laundry"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-social": {
+        "id": "cat-social",
+        "name": "Social",
+        "color": 4,
+        "aliases": [
+          "friends",
+          "family",
+          "dinner"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-creative": {
+        "id": "cat-creative",
+        "name": "Creative",
+        "color": 6,
+        "aliases": [
+          "drawing",
+          "music",
+          "writing",
+          "design"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-finance": {
+        "id": "cat-finance",
+        "name": "Finance",
+        "color": 7,
+        "aliases": [
+          "budget",
+          "taxes",
+          "invoices",
+          "banking"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-entertainment": {
+        "id": "cat-entertainment",
+        "name": "Entertainment",
+        "color": 3,
+        "aliases": [
+          "movie",
+          "tv",
+          "game",
+          "gaming",
+          "show"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      },
+      "cat-rest": {
+        "id": "cat-rest",
+        "name": "Rest",
+        "color": 5,
+        "aliases": [
+          "break",
+          "nap",
+          "sleep",
+          "lunch"
+        ],
+        "fields": [],
+        "createdAt": 0,
+        "updatedAt": 0
+      }
+    },
+    "prefs": {
+      "dayStartHour": 7,
+      "dayEndHour": 23,
+      "dayChange": 0,
+      "minGapMinutes": 10,
+      "awayMinutes": 45,
+      "planHours": 6,
+      "updatedAt": 0
+    },
+    "goals": {},
+    "reflections": {},
+    "tasks": {},
+    "projects": {}
+  }
+}

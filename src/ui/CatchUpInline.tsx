@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { applyCatchUp, catchUpApplied, closeCatchUp, finishAndSwitch, undoCatchUp } from '../actions';
+import { applyCatchUp, catchUpApplied, closeCatchUp, finishAndSwitch, resumeTimer, undoCatchUp } from '../actions';
 import { store } from '../app';
-import { setAlso, addItem, catchUpPlan, changeMinutes, fromWords, layout, lengthOptions, moveItem, removeItem, setOriginMinutes, setItemMinutes, shiftStart, startCatchUp, summaryLines, type CatchUpState, type NewItem, type Row } from '../core/catchup';
+import { canRunLast, setAlso, setRunning, addItem, catchUpPlan, fromWords, layout, lengthOptions, moveItem, removeItem, setOriginMinutes, setItemMinutes, shiftStart, startCatchUp, summaryLines, type CatchUpState, type NewItem, type Row } from '../core/catchup';
 import { cleanCtx, contextChoices } from '../core/layers';
 import { pickerItems, type PickItem } from '../core/picker';
 import { guessCategory, reconstruct } from '../core/reconstruct';
@@ -14,6 +14,7 @@ import { useData, useUi } from './hooks';
 import { Icon } from './icons';
 import { dictate, voiceSupported } from './voice';
 import { snooze } from './quiet';
+import { ui } from './ui-state';
 
 export function CatchUpInline() {
   const { catchUp } = useUi();
@@ -27,19 +28,26 @@ export function CatchUpInline() {
 const clock = (ts: number, ref: number): string =>
   new Date(ts).toDateString() === new Date(ref).toDateString() ? fmtTime(ts) : `${fmtTime(ts)} ${new Date(ts).toLocaleDateString([], { weekday: 'short' })}`;
 
-const nudges = [-10, -5, 5, 10];
+/** 5 -> "5m", 60 -> "1h", 90 -> "1h 30m". */
+const lenLabel = (min: number): string => (min < 60 ? `${min}m` : min % 60 === 0 ? `${min / 60}h` : `${Math.floor(min / 60)}h ${min % 60}m`);
 
 function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullable<ReturnType<typeof useUi>['catchUp']>['pending']; auto: boolean }) {
   const s = useData();
   const box = useRef<HTMLElement>(null);
   const [applied, setApplied] = useState(false);
+  // Undo (the card's or the toast's) keeps this card open and puts it back to "nothing applied yet"; what you chose stays.
+  /** "End here" (or picking an activity) settles the end time: the question folds into one line, and "Change" reopens it. */
+  const [settled, setSettled] = useState(false);
+  const [reopen, setReopen] = useState(false);
+  useEffect(() => { if (applied && !catchUpApplied(entryId)) { setApplied(false); setSettled(false); setReopen(false); } });
   const [ctx, setCtx] = useState<string | null>(null);
   useEffect(() => { if (!auto) box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   const origin = store.snap.entries[entryId];
   // The period is fixed when the sheet opens, so nothing slides under your finger.
   const now0 = useRef(Date.now()).current;
   const [st, setSt] = useState<CatchUpState>(() => startCatchUp(s.entries(), origin, s.categories(), now0));
-  const [startOpen, setStartOpen] = useState<string | null>(null);
+  /** The one activity whose timing editor is open (a new one opens right away, so its length is one drag away). */
+  const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [notes, setNotes] = useState<string[]>([]);
   const [listening, setListening] = useState(false);
@@ -60,13 +68,18 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
   };
   /** The slider only moves the proposal until "End here"; once applied, it updates as you drag. */
   const scrub = (min: number) => { if (applied) edit((x) => setOriginMinutes(x, min)); else setSt((x) => setOriginMinutes(x, min)); };
-  const confirm = () => { if (lay.ok && applyCatchUp(st, pending, ctx)) setApplied(true); };
+  const confirm = () => { if (lay.ok && applyCatchUp(st, pending, ctx)) { setApplied(true); setSettled(true); } };
   const chooseCtx = (name: string | null) => {
     const v = name ? cleanCtx(name) || null : null;
     setCtx(v);
     if (applied && lay.ok) applyCatchUp(st, pending, v);
   };
-  const add = (n: NewItem) => edit((x) => addItem(x, n, s.entries(), s.categories()));
+  const add = (n: NewItem) => {
+    const next = addItem(st, n, s.entries(), s.categories());
+    setEditing(next.items.at(-1)?.id ?? null);
+    setSettled(true);
+    edit(() => next);
+  };
 
   const place = (words = text) => {
     if (!words.trim()) return;
@@ -97,6 +110,9 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
 
   const usualMin = st.usual ? Math.round(st.usual.ms / MIN) : null;
   const slide = room > 180 ? 5 : 1;
+  const presets = lengthOptions(st);
+  const blocker = st.limit < now0 ? s.entries().find((e) => !e.deleted && e.id !== origin.id && e.start === st.limit) : undefined;
+  const folded = applied && settled && !reopen;
   const prompt = !pending && !applied;
   /** "Yes, still on it" / "Not now": hide the question for a while (a switch you started is cancelled). */
   const dismiss = () => { snooze(entryId, Date.now() + 90 * 60_000); closeCatchUp(); };
@@ -132,6 +148,18 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
         )}
 
         {/* 1. the activity that was left running */}
+        {folded ? (
+          <section class="cu-card cu-ended" aria-label="The activity that was left running">
+            <div class="cu-row compact">
+              <button type="button" class="cu-compact" onClick={() => setReopen(true)} aria-label={`${origin.title || 'This timer'} ended at ${clock(lay.originEnd, now0)}, ${fmtDuration(st.originMinutes * MIN)}. Change.`}>
+                <span class="swatch lg" style={{ background: catColor(cat) }} />
+                <span class="cu-name">{origin.title || 'This timer'}<span class="sub small">ended {clock(lay.originEnd, now0)}</span></span>
+                <span class="cu-dur mono">{fmtDuration(st.originMinutes * MIN)}</span>
+                <span class="cu-change">Change</span>
+              </button>
+            </div>
+          </section>
+        ) : (
         <section class="cu-card" aria-labelledby="cu-q">
           {!prompt && <div class="cu-who">
             <span class="swatch lg" style={{ background: catColor(cat) }} />
@@ -139,48 +167,62 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
             <span class="sub small">started {clock(origin.start, now0)} · recorded {fmtDuration(now0 - origin.start)}</span>
           </div>}
           <h3 id="cu-q" class="cu-q">When did this actually end?</h3>
-          
-          <div class="tr-chips cu-lengths" role="group" aria-label="Quick lengths">
-            {lengthOptions(st).map((min) => (
-              <button key={min} type="button" class={`chip sm${st.originMinutes === min ? ' on' : ''}${usualMin === min ? ' usual' : ''}`} aria-pressed={st.originMinutes === min} onClick={() => edit((x) => setOriginMinutes(x, min))}>
-                {min < 60 ? `${min}m` : min % 60 === 0 ? `${min / 60}h` : `${Math.floor(min / 60)}h ${min % 60}m`}{usualMin === min ? ' · usual' : ''}
-              </button>
-            ))}
-          </div>
-          <div class="cu-endrow">
-            <label class="sr" for="cu-slide">Drag to the time it ended</label>
-            <input id="cu-slide" class="cu-slider" type="range" min={slide} max={room} step={slide} value={st.originMinutes} onInput={(e) => scrub(Number(e.currentTarget.value))} aria-valuetext={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`} />
-            
+
+          {/* The answer sits above every control, so a thumb on the slider never covers it. */}
+          <p class="cu-end" aria-live="polite">
+            <span class="cu-end-lbl">Ended at</span>
+            <strong class="cu-end-time mono">{clock(lay.originEnd, now0)}</strong>
+            <span class="cu-end-dur">· {fmtDuration(st.originMinutes * MIN)}</span>
+            {!st.originFirm && <span class="est-tag" title="Tempo’s guess. Tap a length to set it yourself.">{st.usual ? (st.usual.from === 'history' ? 'your usual' : 'typical') : 'a guess'}</span>}
+          </p>
+
+          {st.limit < now0 && (
+            <p class="cu-limit" role="note">
+              <span>You already recorded {blocker ? <>“{blocker.title || 'another entry'}”</> : 'another entry'} from <strong class="mono">{clock(st.limit, now0)}</strong>, so this timer can end at the latest then. Everything after that stays as it is.</span>
+              <span class="cu-limit-acts">
+                {blocker && <button type="button" class="btn sm ghost" onClick={() => { ui.set({ day: startOfDay(blocker.start) }); ui.openEntry(blocker); }}>Show that entry</button>}
+                {st.originMinutes !== room && <button type="button" class="btn sm" onClick={() => edit((x) => setOriginMinutes(x, room))}>End at {clock(st.limit, now0)}</button>}
+              </span>
+            </p>
+          )}
+
+          <LengthPicker
+            id="cu-slide" label="Drag to the time it ended" value={st.originMinutes} max={room} step={slide} presets={presets} usualMin={usualMin}
+            valueText={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`}
+            onPick={(min) => edit((x) => setOriginMinutes(x, min))} onSlide={scrub}
+          >
             {!applied && (
-              <button type="button" class="btn sm primary" disabled={!lay.ok} onClick={confirm}>
+              <button type="button" class="btn primary cu-endbtn" disabled={!lay.ok} onClick={confirm}>
                 {pending ? 'End here & switch' : 'End here'}
               </button>
             )}
-          </div>
-
-          <p class="cu-end" aria-live="polite">
-            Ended at <strong class="mono">{clock(lay.originEnd, now0)}</strong> · {fmtDuration(st.originMinutes * MIN)}
-            {!st.originFirm && <span class="est-tag" title="Tempo’s guess. Tap a length to set it yourself.">{st.usual ? (st.usual.from === 'history' ? 'your usual' : 'typical') : 'a guess'}</span>}
-          </p>
-          {st.limit < now0 && <p class="sub small">Another entry starts at {clock(st.limit, now0)}, so catching up stops there and that entry stays as it is.</p>}
+            {applied && reopen && <button type="button" class="btn primary cu-endbtn" onClick={() => setReopen(false)}>Done</button>}
+          </LengthPicker>
         </section>
+        )}
 
         {/* 2. what happened afterwards */}
         <section class="cu-card" aria-labelledby="cu-after">
           <h3 id="cu-after" class="cu-q">What did you do afterwards?</h3>
-          <Suggestions st={st} onAdd={add} counts={st.items} />
+          {!applied && <p class="sub small cu-hint">Picking one ends {origin.title || 'the timer'} at <strong class="mono">{clock(lay.originEnd, now0)}</strong>{st.originFirm ? '' : ', the time above (a guess)'}, then starts it from there.</p>}
+          {st.items.length > 0 && (
+            <ol class="cu-rows" aria-label="What you did afterwards, in order">
+              {lay.rows.map((r) => (r.kind === 'gap' ? <GapRow key={r.id} r={r} ref0={now0} /> : r.item?.id === editing
+                ? <ItemEditor key={r.id} r={r} st={st} ref0={now0} canRun={!pending && canRunLast(st)} edit={edit} onDone={() => setEditing(null)} index={st.items.findIndex((x) => x.id === r.item?.id)} count={st.items.length} />
+                : <CompactRow key={r.id} r={r} ref0={now0} onOpen={() => setEditing(r.item?.id ?? null)} />))}
+            </ol>
+          )}
+          {lay.problems.map((p) => <p key={p} class="cu-problem" role="alert">{p}</p>)}
+          {!editing || !st.items.some((x) => x.id === editing) ? (
+            <>
+              {st.items.length > 0 && <p class="sub small cu-hint">Add another</p>}
+              <Suggestions st={st} onAdd={add} counts={st.items} />
+            </>
+          ) : null}
         </section>
 
         {/* where you were: asked once for the whole period */}
         <ContextPick value={ctx} onChange={chooseCtx} at={now0} />
-
-        {/* 3. the timeline they make */}
-        {(lay.rows.length > 0 && (applied || st.items.length > 0)) && (
-          <ol class="cu-rows" aria-label="Reconstructed timeline">
-            {lay.rows.map((r) => <RowView key={r.id} also={(t) => r.item && edit((x) => setAlso(x, (r.item as NonNullable<Row['item']>).id, t))} r={r} ref0={now0} open={startOpen === r.id} onToggle={() => setStartOpen(startOpen === r.id ? null : r.id)} edit={edit} count={st.items.length} index={st.items.findIndex((x) => x.id === r.item?.id)} />)}
-          </ol>
-        )}
-        {lay.problems.map((p) => <p key={p} class="cu-problem" role="alert">{p}</p>)}
 
         <details class="cu-words">
           <summary>Or say what happened</summary>
@@ -217,6 +259,7 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
             <>
               <span class="cu-saved" role="status">Saved as you go{(plan.originEstimated || plan.create.some((c) => c.estimated)) ? ' · estimates are marked' : ''}</span>
               <span class="spacer" />
+              <button type="button" class="btn ghost" onClick={resumeTimer} title="It was still going: put it back and keep it running">Resume {origin.title || 'timer'}</button>
               <button type="button" class="btn ghost" onClick={undoCatchUp}>Undo all</button>
               <button type="button" class="btn primary" onClick={closeCatchUp}>Done</button>
             </>
@@ -294,57 +337,114 @@ function Suggestions({ st, onAdd, counts }: { st: CatchUpState; onAdd: (n: NewIt
   );
 }
 
-function RowView({ also, r, ref0, open, onToggle, edit, count, index }: { also: (t: string) => void; r: Row; ref0: number; open: boolean; onToggle: () => void; edit: (f: (x: CatchUpState) => CatchUpState) => void; count: number; index: number }) {
+/** Length chips + a slider, shared by the forgotten timer and every activity, so both look and behave the same. */
+function LengthPicker({ id, label, value, max, step, presets, usualMin, valueText, onPick, onSlide, children }: {
+  id: string; label: string; value: number; max: number; step: number; presets: number[]; usualMin?: number | null; valueText: string;
+  onPick: (min: number) => void; onSlide: (min: number) => void; children?: preact.ComponentChildren;
+}) {
+  const slider = useRef<HTMLInputElement>(null);
+  const onPreset = presets.includes(value);
+  const pct = max > step ? Math.max(0, Math.min(100, ((value - step) / (max - step)) * 100)) : 100;
+  return (
+    <>
+      <div class="tr-chips cu-lengths" role="group" aria-label="Quick lengths">
+        {presets.map((min) => (
+          <button key={min} type="button" class={`chip sm${value === min ? ' on' : ''}${usualMin === min ? ' usual' : ''}`} aria-pressed={value === min} onClick={() => onPick(min)}>
+            {lenLabel(min)}{usualMin === min ? ' · usual' : ''}
+          </button>
+        ))}
+        {/* Mirrors the slider: shows the exact length when it is not one of the buttons. */}
+        <button type="button" class={`chip sm cu-custom-chip${onPreset ? '' : ' on'}`} aria-pressed={!onPreset} aria-label={onPreset ? 'Custom length: use the slider' : `Custom length ${lenLabel(value)}`} onClick={() => { if (onPreset) slider.current?.focus(); else onPick(value); }}>
+          {onPreset ? 'Custom' : lenLabel(value)}
+        </button>
+      </div>
+      <div class="cu-endrow">
+        <label class="sr" for={id}>{label}</label>
+        <input id={id} ref={slider} class="cu-slider" type="range" min={step} max={Math.max(max, step)} step={step} value={value} style={{ '--p': `${pct}%` }} onInput={(e) => onSlide(Number(e.currentTarget.value))} aria-valuetext={valueText} />
+        {children}
+      </div>
+    </>
+  );
+}
+
+function GapRow({ r, ref0 }: { r: Row; ref0: number }) {
+  return (
+    <li class="cu-row gap">
+      <span class="cu-when mono">{clock(r.start, ref0)}–{fmtTime(r.end)}</span>
+      <span class="cu-name">Not tracked</span>
+      <span class="sub small">{fmtDuration(r.end - r.start)}</span>
+    </li>
+  );
+}
+
+/** A finished activity, one line. Tap it to reopen its timing. */
+function CompactRow({ r, ref0, onOpen }: { r: Row; ref0: number; onOpen: () => void }) {
   const s = useData();
-  if (r.kind === 'gap') {
-    return (
-      <li class="cu-row gap">
-        <span class="cu-when mono">{clock(r.start, ref0)}–{fmtTime(r.end)}</span>
-        <span class="cu-name">Unclassified</span>
-        <span class="sub small">{fmtDuration(r.end - r.start)}</span>
-      </li>
-    );
-  }
+  const it = r.item as NonNullable<Row['item']>;
+  return (
+    <li class={`cu-row compact${r.fits ? '' : ' nofit'}`}>
+      <button type="button" class="cu-compact" onClick={onOpen} aria-label={`${it.title}, ${clock(r.start, ref0)} to ${fmtTime(r.end)}, ${fmtDuration(r.end - r.start)}. Edit timing.`}>
+        <span class="swatch lg" style={{ background: catColor(it.categoryId ? s.category(it.categoryId) : undefined) }} />
+        <span class="cu-name">{it.title}{r.estimated && r.fits && <span class="est-tag" title="Worked out by Tempo; saved as an estimate">estimate</span>}</span>
+        <span class="cu-when mono">{clock(r.start, ref0)}–{r.running ? 'now' : fmtTime(r.end)}</span>
+        <span class="cu-dur mono">{r.running ? 'running' : fmtDuration(r.end - r.start)}</span>
+      </button>
+      {!r.fits && <p class="cu-problem">No room before the next recorded entry.</p>}
+    </li>
+  );
+}
+
+/** The timing of one activity, open in the place where its chip was: range on top, then the same chips and slider as above. */
+function ItemEditor({ r, st, ref0, canRun, edit, onDone, index, count }: { r: Row; st: CatchUpState; ref0: number; canRun: boolean; edit: (f: (x: CatchUpState) => CatchUpState) => void; onDone: () => void; index: number; count: number }) {
+  const s = useData();
+  const box = useRef<HTMLLIElement>(null);
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   const it = r.item as NonNullable<Row['item']>;
   const project = it.projectId ? s.project(it.projectId) : undefined;
+  const later = st.items.slice(index + 1).reduce((n, x) => n + x.minutes, 0);
+  const cap = Math.floor((st.limit - r.start) / MIN) - later;
+  const max = Math.max(it.minutes, cap, 5);
+  const step = max > 180 ? 5 : 1;
+  const presets = [5, 10, 15, 20, 30, 45, 60].filter((m) => m <= max);
+  const set = (min: number) => edit((x) => setItemMinutes(x, it.id, min));
   return (
-    <li class={`cu-row${r.fits ? '' : ' nofit'}`}>
-      <div class="cu-row-main">
-        <button type="button" class="cu-when mono linklike" aria-expanded={open} title="Tap to move the start time" onClick={onToggle}>
-          {clock(r.start, ref0)}–{fmtTime(r.end)}
-        </button>
+    <li class="cu-row cu-editor" ref={box}>
+      <div class="cu-ed-head">
         <span class="swatch lg" style={{ background: catColor(it.categoryId ? s.category(it.categoryId) : undefined) }} />
-        <span class="cu-name">{it.title}
-          {it.taskId && <span class="tag">task</span>}
-          {it.also && <span class="tag" title="Also going on; not added to the time">+ {it.also}</span>}
-          {project && <span class="tag">{project.name}</span>}
-          {r.estimated && r.fits && <span class="est-tag" title="Worked out by Tempo; saved as an estimate">estimate</span>}
-        </span>
-        <span class="cu-dur mono">{fmtDuration(r.end - r.start)}</span>
+        <strong class="cu-name">{it.title}</strong>
+        {it.taskId && <span class="tag">task</span>}
+        {project && <span class="tag">{project.name}</span>}
+        {it.also && <span class="tag" title="Also going on; not added to the time">+ {it.also}</span>}
       </div>
-      <div class="cu-controls">
-        <span class="cu-step" role="group" aria-label={`Length of ${it.title}`}>
-          {nudges.map((d) => (
-            <button key={d} type="button" class="mini" aria-label={`${d > 0 ? 'Add' : 'Take off'} ${Math.abs(d)} minutes`} disabled={d < 0 && it.minutes <= 5} onClick={() => edit((x) => changeMinutes(x, it.id, d))}>{d > 0 ? `+${d}` : `−${-d}`}m</button>
-          ))}
-        </span>
-        <span class="cu-ops">
-          <button type="button" class="mini" aria-label="Move earlier in the order" disabled={index <= 0} onClick={() => edit((x) => moveItem(x, it.id, -1))}><Icon name="up" size={14} /></button>
-          <button type="button" class="mini" aria-label="Move later in the order" disabled={index >= count - 1} onClick={() => edit((x) => moveItem(x, it.id, 1))}><Icon name="down" size={14} /></button>
-          <button type="button" class="mini" aria-label={`Remove ${it.title}`} onClick={() => edit((x) => removeItem(x, it.id))}><Icon name="x" size={14} /></button>
-        </span>
-      </div>
-      {open && (
+      <p class="cu-end" aria-live="polite">
+        <strong class="cu-end-time mono">{clock(r.start, ref0)} → {r.running ? 'now' : fmtTime(r.end)}</strong>
+        <span class="cu-end-dur">· {fmtDuration(r.end - r.start)}{r.running ? ' and counting' : ''}</span>
+        {r.estimated && r.fits && <span class="est-tag" title="Worked out by Tempo; saved as an estimate">estimate</span>}
+      </p>
+      {canRun && index === count - 1 && (
+        <button type="button" class={`chip cu-now${r.running ? ' on' : ''}`} aria-pressed={!!r.running} onClick={() => edit((x) => setRunning(x, it.id, !r.running))}>
+          {r.running ? '● Running now. Tap to give it an end time' : 'Still doing this now'}
+        </button>
+      )}
+      {!r.running && <LengthPicker id={`cu-len-${it.id}`} label={`How long ${it.title} lasted`} value={it.minutes} max={max} step={step} presets={presets} valueText={`${it.minutes} minutes, ${clock(r.start, ref0)} to ${fmtTime(r.end)}`} onPick={set} onSlide={set} />}
+      {!r.running && <p class="sub small cu-room">Room for up to {fmtDuration(max * MIN)} here.</p>}
+      {r.running && <p class="sub small cu-room">It stays on your timer when you close this card.</p>}
+      <details class="cu-more">
+        <summary>Start time and more</summary>
         <div class="cu-start" role="group" aria-label={`Start time of ${it.title}`}>
           <span class="sub small">Starts {clock(r.start, ref0)}</span>
           {[-10, -5, 5, 10].map((d) => <button key={d} type="button" class="mini" onClick={() => edit((x) => shiftStart(x, it.id, d * MIN))}>{d > 0 ? `+${d}` : `−${-d}`}m</button>)}
-          <label class="sr" for={`cu-len-${it.id}`}>Minutes</label>
-          <input id={`cu-len-${it.id}`} class="ctl mono cu-len" type="number" inputMode="numeric" min={1} value={it.minutes} onInput={(e) => { const v = Number(e.currentTarget.value); if (v > 0) edit((x) => setItemMinutes(x, it.id, v)); }} />
-          <span class="sub small">min</span>
-          <label class="sr" for={`cu-also-${it.id}`}>Also doing during this</label>
-          <input id={`cu-also-${it.id}`} class="ctl cu-also" type="text" maxLength={80} placeholder="Also doing…" defaultValue={it.also ?? ''} onChange={(e) => also(e.currentTarget.value)} />
         </div>
-      )}
+        <label class="sr" for={`cu-also-${it.id}`}>Also doing during this</label>
+        <input id={`cu-also-${it.id}`} class="ctl cu-also" type="text" maxLength={80} placeholder="Also doing…" defaultValue={it.also ?? ''} onChange={(e) => edit((x) => setAlso(x, it.id, e.currentTarget.value))} />
+      </details>
+      <div class="cu-ed-foot">
+        <button type="button" class="mini" aria-label="Move earlier in the order" disabled={index <= 0} onClick={() => edit((x) => moveItem(x, it.id, -1))}><Icon name="up" size={14} /></button>
+        <button type="button" class="mini" aria-label="Move later in the order" disabled={index >= count - 1} onClick={() => edit((x) => moveItem(x, it.id, 1))}><Icon name="down" size={14} /></button>
+        <button type="button" class="mini" aria-label={`Remove ${it.title}`} onClick={() => { edit((x) => removeItem(x, it.id)); onDone(); }}><Icon name="x" size={14} /></button>
+        <span class="spacer" />
+        <button type="button" class="btn primary" onClick={onDone}>Done</button>
+      </div>
       {!r.fits && <p class="cu-problem">No room before the next recorded entry.</p>}
     </li>
   );

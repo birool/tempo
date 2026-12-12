@@ -114,8 +114,9 @@ export function Timeline() {
     if (mode !== 'move') ev.stopPropagation();
     const st: Press = { base, mode, y0: ev.clientY, active: false, touch: ev.pointerType !== 'mouse', el: ev.currentTarget as HTMLElement, pid: ev.pointerId, timer: 0 };
     press.current = st;
-    if (mode !== 'move') activate(st);
-    else if (st.touch) st.timer = window.setTimeout(() => activate(st), 320);
+    // A finger that lands on a block or its edge is usually scrolling: on touch, moving and resizing both wait for a long press.
+    if (st.touch) st.timer = window.setTimeout(() => activate(st), 320);
+    else if (mode !== 'move') activate(st);
   };
   const onMove = (ev: PointerEvent) => {
     const st = press.current;
