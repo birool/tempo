@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import type { Entry, Gap, Pause } from './types';
 
 export const MIN = 60_000;
@@ -34,15 +35,15 @@ function pauseOverlap(pauses: Pause[], from: number, to: number, now: number): n
  */
 export function activeMs(e: Entry, now: number, from = -Infinity, to = Infinity): number {
   const s = Math.max(e.start, from);
-  const t = Math.min(endOf(e, now), to);
-  if (t <= s) return 0;
-  return Math.max(0, t - s - pauseOverlap(e.pauses, s, t, now));
+  const tsk = Math.min(endOf(e, now), to);
+  if (tsk <= s) return 0;
+  return Math.max(0, tsk - s - pauseOverlap(e.pauses, s, tsk, now));
 }
 
 export function breakMs(e: Entry, now: number): number {
   const s = e.start;
-  const t = endOf(e, now);
-  return t > s ? pauseOverlap(e.pauses, s, t, now) : 0;
+  const tsk = endOf(e, now);
+  return tsk > s ? pauseOverlap(e.pauses, s, tsk, now) : 0;
 }
 
 /* ---------- state transitions (pure) ---------- */
@@ -205,17 +206,17 @@ export function fmtClock(ms: number): string {
 }
 
 export function fmtDuration(ms: number): string {
-  if (ms < 1000) return '0m';
-  if (ms < MIN) return '<1m';
+  if (ms < 1000) return t('0m');
+  if (ms < MIN) return t('<1m');
   const m = Math.round(ms / MIN);
   const h = Math.floor(m / 60);
   const r = m % 60;
-  if (!h) return `${m}m`;
-  return r ? `${h}h ${r}m` : `${h}h`;
+  if (!h) return t('{m}m', { m });
+  return r ? t('{h}h {m}m', { h, m: r }) : t('{h}h', { h });
 }
 
 export const fmtTime = (ts: number): string =>
-  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 
 export function toLocalInput(ts: number): string {
   const d = new Date(ts);
@@ -251,20 +252,20 @@ export function weekKey(ts: number): string {
 
 export function dayLabel(dayStart: number, now: number): string {
   const diff = Math.round((startOfDay(now) - dayStart) / DAY);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  if (diff === -1) return 'Tomorrow';
-  return new Date(dayStart).toLocaleDateString([], { weekday: 'long' });
+  if (diff === 0) return t('Today');
+  if (diff === 1) return t('Yesterday');
+  if (diff === -1) return t('Tomorrow');
+  return new Date(dayStart).toLocaleDateString(locale(), { weekday: 'long' });
 }
 
 /** How long ago, in words: "earlier today", "yesterday", "Monday", "Nov 3". */
 export function fmtWhen(ts: number, now: number): string {
   const diff = Math.round((startOfDay(now) - startOfDay(ts)) / DAY);
-  if (diff <= 0) return now - ts < 2 * MIN ? 'just now' : 'earlier today';
-  if (diff === 1) return 'yesterday';
-  if (diff < 7) return new Date(ts).toLocaleDateString([], { weekday: 'long' });
-  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (diff <= 0) return now - ts < 2 * MIN ? t('just now') : t('earlier today');
+  if (diff === 1) return t('yesterday');
+  if (diff < 7) return new Date(ts).toLocaleDateString(locale(), { weekday: 'long' });
+  return new Date(ts).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 }
 
 export const fmtDayLong = (dayStart: number): string =>
-  new Date(dayStart).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  new Date(dayStart).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });

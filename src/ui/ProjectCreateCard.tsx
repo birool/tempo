@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useState } from 'preact/hooks';
 import type { Category } from '../core/types';
 import { ProjectForm, type ProjectDraft } from './ProjectForm';
@@ -18,10 +19,10 @@ export function ProjectCreateCard({ categories, todayKey, onCreateArea, onCreate
     if (preset) setOpen(true);
   }, [preset?.n]);
   return (
-    <section class="card panel pform-card" aria-label="New project">
+    <section class="card panel pform-card" aria-label={t('New project')}>
       <div class="pform-head">
-        <h3 class="eyebrow">New project</h3>
-        <button type="button" class="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide form' : 'Show form'}</button>
+        <h3 class="eyebrow">{t('New project')}</h3>
+        <button type="button" class="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Hide form') : t('Show form')}</button>
       </div>
       {open && (
         <ProjectForm

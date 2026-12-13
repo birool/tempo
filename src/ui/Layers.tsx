@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'preact/hooks';
 import { changeContext, promoteSecondary, startSecondary, stopSecondary } from '../actions';
 import { store } from '../app';
@@ -40,30 +41,30 @@ function ContextRow({ e, now }: { e: Entry; now: number }) {
     <div class="layer-row">
       {ask && !open && (
         <p class="ctx-ask" role="status">
-          <Icon name="pin" size={13} /> You’re probably at <strong>{suggested.ctx}</strong>.
-          <button type="button" class="btn sm primary-soft" onClick={() => set(suggested.ctx)}>Use {suggested.ctx}</button>
-          <button type="button" class="icon-btn sm" aria-label="No thanks" onClick={() => { dismissed.add(e.id); bump((n) => n + 1); }}><Icon name="x" size={13} /></button>
+          <Icon name="pin" size={13} /> {t('You’re probably at')} <strong>{suggested.ctx}</strong>.
+          <button type="button" class="btn sm primary-soft" onClick={() => set(suggested.ctx)}>{t('Use {ctx}', { ctx: suggested.ctx })}</button>
+          <button type="button" class="icon-btn sm" aria-label={t('No thanks')} onClick={() => { dismissed.add(e.id); bump((n) => n + 1); }}><Icon name="x" size={13} /></button>
         </p>
       )}
       <div class="chips">
         <button type="button" class={`chip layer-chip${e.ctx ? ' on' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Icon name="pin" size={13} /> {e.ctx ?? 'Add context'}
+          <Icon name="pin" size={13} /> {e.ctx ?? t('Add context')}
         </button>
       </div>
       {open && (
-        <div class="layer-pop" role="group" aria-label="Where are you?">
+        <div class="layer-pop" role="group" aria-label={t('Where are you?')}>
           <div class="chips">
             {list.slice(0, 6).map((c) => (
               <button key={c.ctx} type="button" class="chip" title={c.why} onClick={() => set(c.ctx)}>{c.ctx}</button>
             ))}
-            {e.ctx && <button type="button" class="chip" onClick={() => set(null)}>None. I left</button>}
+            {e.ctx && <button type="button" class="chip" onClick={() => set(null)}>{t('None. I left')}</button>}
           </div>
           <div class="cu-custom">
-            <label class="sr" for="ctx-new">New context</label>
-            <input id="ctx-new" class="ctl" type="text" maxLength={40} placeholder="Café, Office, With friends…" value={q} autocomplete="off" onInput={(ev) => setQ(ev.currentTarget.value)} onKeyDown={(ev) => { if (ev.key === 'Enter' && typed) { ev.preventDefault(); set(typed); } }} />
-            {typed && !choices.some((c) => c.ctx.toLowerCase() === typed.toLowerCase()) && <button type="button" class="btn sm primary-soft" onClick={() => set(typed)}>Use “{typed}”</button>}
+            <label class="sr" for="ctx-new">{t('New context')}</label>
+            <input id="ctx-new" class="ctl" type="text" maxLength={40} placeholder={t('Café, Office, With friends…')} value={q} autocomplete="off" onInput={(ev) => setQ(ev.currentTarget.value)} onKeyDown={(ev) => { if (ev.key === 'Enter' && typed) { ev.preventDefault(); set(typed); } }} />
+            {typed && !choices.some((c) => c.ctx.toLowerCase() === typed.toLowerCase()) && <button type="button" class="btn sm primary-soft" onClick={() => set(typed)}>{t('Use “{typed}”', { typed })}</button>}
           </div>
-          <p class="sub small">Switching activity keeps this. It never adds time of its own.</p>
+          <p class="sub small">{t('Switching activity keeps this. It never adds time of its own.')}</p>
         </div>
       )}
     </div>
@@ -88,28 +89,28 @@ function SecondaryRow({ e, now }: { e: Entry; now: number }) {
       {open1 ? (
         <p class="sec-now" role="status">
           <span class="swatch" style={{ background: catColor(open1.categoryId ? s.category(open1.categoryId) : undefined) }} />
-          Also: <strong>{open1.title}</strong> · {fmtDuration(now - open1.start)}
+          {t('Also:')} <strong>{open1.title}</strong> · {fmtDuration(now - open1.start)}
           <span class="spacer" />
-          <button type="button" class="btn sm" onClick={stopSecondary}>Stop</button>
-          <button type="button" class="btn sm" title="Make it the main activity from now" onClick={promoteSecondary}>Make main</button>
+          <button type="button" class="btn sm" onClick={stopSecondary}>{t('Stop')}</button>
+          <button type="button" class="btn sm" title={t('Make it the main activity from now')} onClick={promoteSecondary}>{t('Make main')}</button>
         </p>
       ) : (
         <div class="chips">
-          <button type="button" class="chip layer-chip" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="plus" size={13} /> Also doing…</button>
-          {done >= 60_000 && <span class="sub small">{fmtDuration(done)} alongside so far, not added to the time</span>}
+          <button type="button" class="chip layer-chip" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="plus" size={13} /> {t('Also doing…')}</button>
+          {done >= 60_000 && <span class="sub small">{t('{fmtDuration} alongside so far, not added to the time', { fmtDuration: fmtDuration(done) })}</span>}
         </div>
       )}
       {open && !open1 && (
-        <div class="layer-pop" role="group" aria-label="What else are you doing?">
+        <div class="layer-pop" role="group" aria-label={t('What else are you doing?')}>
           <div class="chips">
             {list.map((x) => <button key={x.key} type="button" class="chip" onClick={() => pick(x)}>{x.title}</button>)}
           </div>
           <div class="cu-custom">
-            <label class="sr" for="sec-new">Also doing</label>
-            <input id="sec-new" class="ctl" type="text" maxLength={80} placeholder="Search, or type something new" value={q} autocomplete="off" onInput={(ev) => setQ(ev.currentTarget.value)} onKeyDown={(ev) => { if (ev.key === 'Enter' && q.trim()) { ev.preventDefault(); const hit = list.find((x) => x.title.toLowerCase() === q.trim().toLowerCase()); if (hit) pick(hit); else { startSecondary({ title: q.trim(), categoryId: null }); setOpen(false); setQ(''); } } }} />
-            {q.trim() && <button type="button" class="btn sm primary-soft" onClick={() => { startSecondary({ title: q.trim(), categoryId: null }); setOpen(false); setQ(''); }}>Add “{q.trim()}”</button>}
+            <label class="sr" for="sec-new">{t('Also doing')}</label>
+            <input id="sec-new" class="ctl" type="text" maxLength={80} placeholder={t('Search, or type something new')} value={q} autocomplete="off" onInput={(ev) => setQ(ev.currentTarget.value)} onKeyDown={(ev) => { if (ev.key === 'Enter' && q.trim()) { ev.preventDefault(); const hit = list.find((x) => x.title.toLowerCase() === q.trim().toLowerCase()); if (hit) pick(hit); else { startSecondary({ title: q.trim(), categoryId: null }); setOpen(false); setQ(''); } } }} />
+            {q.trim() && <button type="button" class="btn sm primary-soft" onClick={() => { startSecondary({ title: q.trim(), categoryId: null }); setOpen(false); setQ(''); }}>{t('Add “{trim}”', { trim: q.trim() })}</button>}
           </div>
-          <p class="sub small">The main activity keeps running. This is tracked separately.</p>
+          <p class="sub small">{t('The main activity keeps running. This is tracked separately.')}</p>
         </div>
       )}
     </div>

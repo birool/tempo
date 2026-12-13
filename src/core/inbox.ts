@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import type { Entry, Prefs } from './types';
 import { addDays, atHour, startOfDay } from './time';
 
@@ -9,11 +10,11 @@ import { addDays, atHour, startOfDay } from './time';
 export type DayPart = 'earlier' | 'morning' | 'afternoon' | 'evening' | 'unknown';
 
 export const PART_LABEL: Record<DayPart, string> = {
-  earlier: 'Earlier today',
-  morning: 'Morning',
-  afternoon: 'Afternoon',
-  evening: 'Evening',
-  unknown: 'Not sure when',
+  get earlier() { return t('Earlier today'); },
+  get morning() { return t('Morning'); },
+  get afternoon() { return t('Afternoon'); },
+  get evening() { return t('Evening'); },
+  get unknown() { return t('Not sure when'); },
 };
 
 const PART_HOURS: Record<'morning' | 'afternoon' | 'evening', [number, number]> = { morning: [6, 12], afternoon: [12, 17], evening: [17, 22] };
@@ -52,18 +53,18 @@ export function makeInboxItem(id: string, input: { title: string; categoryId: st
 /** Does an item's rough window overlap a gap? Items with no real window (the whole day) match any gap that day. */
 export const fitsGap = (item: Entry, gap: { start: number; end: number }): boolean => item.start < gap.end && (item.end as number) > gap.start;
 
-const clock = (ts: number): string => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const clock = (ts: number): string => new Date(ts).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
 /** "This morning", "Wed afternoon", "sometime that day": how to say when an item happened, honestly. */
 export function describeWindow(item: Entry, now: number, prefs: Prefs): string {
   const day = startOfDay(item.start);
-  const when = day === startOfDay(now) ? '' : `${new Date(day).toLocaleDateString([], { weekday: 'short' })} `;
+  const when = day === startOfDay(now) ? '' : `${new Date(day).toLocaleDateString(locale(), { weekday: 'short' })} `;
   const hours = ((item.end as number) - item.start) / 3_600_000;
   const full = Math.abs(hours - (prefs.dayEndHour - prefs.dayStartHour)) < 0.5;
-  if (full) return day === startOfDay(now) ? 'Sometime today' : `Sometime ${when.trim()}`;
+  if (full) return day === startOfDay(now) ? t('Sometime today') : t('Sometime {day}', { day: when.trim() });
   const h = new Date(item.start).getHours();
   for (const [part, [a, b]] of Object.entries(PART_HOURS)) {
-    if (h === a && new Date(item.end as number).getHours() === b) return `${when}${part}`.replace(/^./, (c) => c.toUpperCase());
+    if (h === a && new Date(item.end as number).getHours() === b) return `${when}${PART_LABEL[part as DayPart]}`;
   }
   return `${when}${clock(item.start)}–${clock(item.end as number)}`.trim();
 }

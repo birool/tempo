@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { FIELD_TYPES, splitOptions, tidyField, typeInfo, uniqueKey } from '../core/categories';
 import { resolveFields, tidyTaskFields } from '../core/fields';
@@ -52,10 +53,10 @@ export function TaskFieldsEditor({ category, value, onChange }: { category: Cate
   return (
     <div class="field tfe">
       <div class="tfe-head">
-        <span class="lbl">Fields for this task</span>
-        <span class="sub small">{customised ? 'Customised' : category ? `Using ${category.name} fields` : 'No fields yet'}</span>
+        <span class="lbl">{t('Fields for this task')}</span>
+        <span class="sub small">{customised ? t('Customised') : category ? t('Using {name} fields', { name: category.name }) : t('No fields yet')}</span>
         <span class="spacer" />
-        <button type="button" class="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Done' : 'Customise'}</button>
+        <button type="button" class="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Done') : t('Customise')}</button>
       </div>
       {open && (
         <div class="tfe-body">
@@ -63,35 +64,35 @@ export function TaskFieldsEditor({ category, value, onChange }: { category: Cate
             {shown.map((f, i) => (
               <li key={f.key}>
                 <span class="tfe-name">{f.label}</span>
-                <span class="badge muted">{added.has(f.key) ? 'This task' : category?.name}</span>
+                <span class="badge muted">{added.has(f.key) ? t('This task') : category?.name}</span>
                 <span class="sub small">{typeInfo(f.type).label}</span>
                 <span class="spacer" />
-                <button type="button" class={`chip-btn${f.required ? ' on' : ''}`} aria-pressed={!!f.required} onClick={() => toggleRequired(f.key)}>Required</button>
-                <button type="button" class="mini" aria-label={`Move ${f.label} up`} disabled={i === 0} onClick={() => move(f.key, -1)}><Icon name="up" size={14} /></button>
-                <button type="button" class="mini" aria-label={`Move ${f.label} down`} disabled={i === shown.length - 1} onClick={() => move(f.key, 1)}><Icon name="down" size={14} /></button>
-                <button type="button" class="mini" aria-label={added.has(f.key) ? `Remove ${f.label}` : `Hide ${f.label} for this task`} onClick={() => remove(f.key)}><Icon name={added.has(f.key) ? 'trash' : 'x'} size={14} /></button>
+                <button type="button" class={`chip-btn${f.required ? ' on' : ''}`} aria-pressed={!!f.required} onClick={() => toggleRequired(f.key)}>{t('Required')}</button>
+                <button type="button" class="mini" aria-label={t('Move {label} up', { label: f.label })} disabled={i === 0} onClick={() => move(f.key, -1)}><Icon name="up" size={14} /></button>
+                <button type="button" class="mini" aria-label={t('Move {label} down', { label: f.label })} disabled={i === shown.length - 1} onClick={() => move(f.key, 1)}><Icon name="down" size={14} /></button>
+                <button type="button" class="mini" aria-label={added.has(f.key) ? t('Remove {label}', { label: f.label }) : t('Hide {label} for this task', { label: f.label })} onClick={() => remove(f.key)}><Icon name={added.has(f.key) ? 'trash' : 'x'} size={14} /></button>
               </li>
             ))}
-            {!shown.length && <li class="sub small">No fields. Add one below.</li>}
+            {!shown.length && <li class="sub small">{t('No fields. Add one below.')}</li>}
           </ul>
           {hidden.length > 0 && (
             <p class="sub small">
-              Hidden here: {hidden.map((f) => (
-                <button type="button" class="chip-btn" key={f.key} onClick={() => show(f.key)} aria-label={`Show ${f.label} again`}>{f.label} ✕</button>
+              {t('Hidden here:')} {hidden.map((f) => (
+                <button type="button" class="chip-btn" key={f.key} onClick={() => show(f.key)} aria-label={t('Show {label} again', { label: f.label })}>{f.label} ✕</button>
               ))}
             </p>
           )}
           <div class="tfe-add">
-            <label class="sr" for="tfe-label">New field name</label>
-            <input id="tfe-label" class="ctl" type="text" maxLength={40} placeholder="Add a field, e.g. Dentist" value={label} onInput={(e) => setLabel(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addField(); } }} />
-            <label class="sr" for="tfe-type">Type</label>
+            <label class="sr" for="tfe-label">{t('New field name')}</label>
+            <input id="tfe-label" class="ctl" type="text" maxLength={40} placeholder={t('Add a field, e.g. Dentist')} value={label} onInput={(e) => setLabel(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addField(); } }} />
+            <label class="sr" for="tfe-type">{t('Type')}</label>
             <select id="tfe-type" class="ctl select-ctl" value={type} onChange={(e) => setType(e.currentTarget.value as FieldType)}>
-              {FIELD_TYPES.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
+              {FIELD_TYPES.map((tsk) => <option key={tsk.type} value={tsk.type}>{tsk.label}</option>)}
             </select>
             {typeInfo(type).options && (
-              <textarea class="ctl" rows={2} aria-label="Choices, one per line" placeholder="Choices, one per line" value={options} onInput={(e) => setOptions(e.currentTarget.value)} />
+              <textarea class="ctl" rows={2} aria-label={t('Choices, one per line')} placeholder={t('Choices, one per line')} value={options} onInput={(e) => setOptions(e.currentTarget.value)} />
             )}
-            <button type="button" class="btn sm" onClick={addField} disabled={!label.trim()}>Add field</button>
+            <button type="button" class="btn sm" onClick={addField} disabled={!label.trim()}>{t('Add field')}</button>
           </div>
         </div>
       )}

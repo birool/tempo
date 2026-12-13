@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Entry } from './types';
 import { activeMs } from './time';
 
@@ -17,10 +18,10 @@ export function provenance(e: Pick<Entry, 'source' | 'certainty' | 'corrected'>)
 }
 
 export const PROVENANCE_TEXT: Record<Provenance, string> = {
-  tracked: 'Tracked live by the timer',
-  corrected: 'Tracked by the timer, then edited by hand',
-  entered: 'Entered by hand',
-  estimated: 'Estimated: a best guess',
+  get tracked() { return t('Tracked live by the timer'); },
+  get corrected() { return t('Tracked by the timer, then edited by hand'); },
+  get entered() { return t('Entered by hand'); },
+  get estimated() { return t('Estimated: a best guess'); },
 };
 
 /**

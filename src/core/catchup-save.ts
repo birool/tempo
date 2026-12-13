@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { fold } from './activities';
 import { catchUpPlan, layout, type CatchUpState } from './catchup';
 import type { Store, StartInput } from './state';
@@ -30,12 +31,12 @@ const sameMinute = (a: number, b: number): boolean => Math.round(a / MIN) === Ma
 /** The parts of [start, end) that no existing span covers. */
 export function freeSpans(start: number, end: number, taken: { start: number; end: number }[]): { start: number; end: number }[] {
   let free = [{ start, end }];
-  for (const t of [...taken].sort((a, b) => a.start - b.start)) {
+  for (const tsk of [...taken].sort((a, b) => a.start - b.start)) {
     free = free.flatMap((f) => {
-      if (t.end <= f.start || t.start >= f.end) return [f];
+      if (tsk.end <= f.start || tsk.start >= f.end) return [f];
       const out: { start: number; end: number }[] = [];
-      if (t.start > f.start) out.push({ start: f.start, end: t.start });
-      if (t.end < f.end) out.push({ start: t.end, end: f.end });
+      if (tsk.start > f.start) out.push({ start: f.start, end: tsk.start });
+      if (tsk.end < f.end) out.push({ start: tsk.end, end: f.end });
       return out;
     });
   }
@@ -44,13 +45,13 @@ export function freeSpans(start: number, end: number, taken: { start: number; en
 
 export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInput | null, now: number): CommitResult {
   const cur = store.snap.entries[st.origin.id];
-  if (!cur || cur.deleted || cur.end !== null) return { ok: false, reason: 'That timer has already been stopped, so nothing was changed.' };
+  if (!cur || cur.deleted || cur.end !== null) return { ok: false, reason: t('That timer has already been stopped, so nothing was changed.') };
   const lay = layout(st);
   if (!lay.ok) return { ok: false, reason: lay.problems[0] ?? 'Something in the list does not fit yet.' };
   const plan = catchUpPlan(st);
-  if (plan.stopAt <= cur.start) return { ok: false, reason: 'The timer cannot end before it began.' };
+  if (plan.stopAt <= cur.start) return { ok: false, reason: t('The timer cannot end before it began.') };
   const latest = Math.max(plan.stopAt, ...plan.create.map((c) => c.end), ...plan.secondaries.map((x) => x.end), plan.context?.end ?? 0);
-  if (latest > now) return { ok: false, reason: 'Nothing can end in the future.' };
+  if (latest > now) return { ok: false, reason: t('Nothing can end in the future.') };
 
   const before: Entry[] = [{ ...cur }];
   const created: ID[] = [];
@@ -69,7 +70,7 @@ export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInpu
       plan.create.forEach((c, i) => {
         const dup = existing.find((e) => e.end !== null && fold(e.title) === fold(c.title) && sameMinute(e.start, c.start) && sameMinute(e.end, c.end));
         if (dup && !dup.id.startsWith(`cu-${cur.id}-`)) {
-          notes.push(`${c.title} was already recorded for that time, so it was not added again.`);
+          notes.push(t('{title} was already recorded for that time, so it was not added again.', { title: c.title }));
           return;
         }
         const id = `cu-${cur.id}-p${i}`;
@@ -84,8 +85,8 @@ export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInpu
       const sides = store.secondaries().filter((x) => !x.id.startsWith(`cu-${cur.id}-`));
       const taken: { start: number; end: number }[] = sides.map((x) => ({ start: x.start, end: x.end ?? now }));
       plan.secondaries.forEach((s, i) => {
-        if (taken.some((t) => s.start < t.end && t.start < s.end)) {
-          notes.push(`${s.title} overlaps something already recorded alongside, so it was left out.`);
+        if (taken.some((tsk) => s.start < tsk.end && tsk.start < s.end)) {
+          notes.push(t('{title} overlaps something already recorded alongside, so it was left out.', { title: s.title }));
           return;
         }
         taken.push({ start: s.start, end: s.end });
@@ -101,7 +102,7 @@ export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInpu
       if (plan.context) {
         const ctxs = store.contexts().filter((x) => !x.id.startsWith(`cu-${cur.id}-`)).map((x) => ({ start: x.start, end: x.end ?? now }));
         const free = freeSpans(plan.context.start, plan.context.end, ctxs);
-        if (free.length === 0) notes.push(`${plan.context.title} was not added: a context is already recorded for that time.`);
+        if (free.length === 0) notes.push(t('{title} was not added: a context is already recorded for that time.', { title: plan.context.title }));
         free.forEach((f, i) => {
           const id = `cu-${cur.id}-c${i}`;
           const prev = store.snap.entries[id];
@@ -118,7 +119,7 @@ export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInpu
       }
     });
   } catch {
-    return { ok: false, reason: 'Something went wrong while saving, so nothing was changed.' };
+    return { ok: false, reason: t('Something went wrong while saving, so nothing was changed.') };
   }
   return { ok: true, receipt: { originId: cur.id, created, before, notes } };
 }

@@ -1,3 +1,4 @@
+import { T, t, tn } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { store } from '../app';
 import { FIELD_TYPES, compatibleTypes, fieldUsage, hasErrors, linkableFields, seedFor, splitOptions, tidyField, typeInfo, uniqueKey, validateCategory, type CategoryErrors } from '../core/categories';
@@ -5,13 +6,13 @@ import { newId } from '../core/state';
 import type { Category, FieldDef, FieldType, FieldValue, ID } from '../core/types';
 import { useModal } from './dialog';
 import { FieldInput } from './FieldInput';
-import { catColor, plural } from './helpers';
+import { catColor } from './helpers';
 import { useData, useUi } from './hooks';
 import { Icon } from './icons';
 import { MOD } from './TimerCard';
 import { ui } from './ui-state';
 
-const COLOR_NAMES = ['Teal', 'Amber', 'Coral', 'Blue', 'Pink', 'Lime', 'Violet', 'Slate'];
+const COLOR_NAMES = [T('Teal'), T('Amber'), T('Coral'), T('Blue'), T('Pink'), T('Lime'), T('Violet'), T('Slate')];
 
 export function CategoryManager() {
   const { catEditor } = useUi();
@@ -59,15 +60,15 @@ function Manager({ initial }: { initial: { id: ID | 'new'; name?: string } }) {
   }, [current?.id, current?.deleted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <dialog class="sheet wide mgr" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-label="Categories and fields">
+    <dialog class="sheet wide mgr" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-label={t('Categories and fields')}>
       <div class={`mgr-grid${phoneList ? ' show-list' : ''}`}>
-        <aside class="mgr-list" aria-label="Categories">
+        <aside class="mgr-list" aria-label={t('Categories')}>
           <div class="mgr-list-head">
-            <h2>Categories</h2>
-            <button type="button" class="mini phone-only" aria-label="Close" onClick={() => go('close')}><Icon name="x" size={16} /></button>
+            <h2>{t('Categories')}</h2>
+            <button type="button" class="mini phone-only" aria-label={t('Close')} onClick={() => go('close')}><Icon name="x" size={16} /></button>
           </div>
           <button type="button" class={`mgr-item new${sel === 'new' ? ' on' : ''}`} onClick={() => go('new')}>
-            <Icon name="plus" size={15} /> New category
+            <Icon name="plus" size={15} /> {t('New category')}
           </button>
           <ul>
             {cats.map((c) => (
@@ -75,7 +76,7 @@ function Manager({ initial }: { initial: { id: ID | 'new'; name?: string } }) {
                 <button type="button" class={`mgr-item${sel === c.id ? ' on' : ''}`} aria-current={sel === c.id ? 'true' : undefined} onClick={() => go(c.id)}>
                   <span class="swatch" style={{ background: catColor(c) }} />
                   <span class="mgr-name">{c.name}</span>
-                  <span class="mgr-count">{c.fields.length ? plural(c.fields.length, 'field') : ''}</span>
+                  <span class="mgr-count">{c.fields.length ? tn(c.fields.length, '{n} field', '{n} fields') : ''}</span>
                 </button>
               </li>
             ))}
@@ -87,10 +88,10 @@ function Manager({ initial }: { initial: { id: ID | 'new'; name?: string } }) {
             <div class="notice warn" role="alert">
               <Icon name="alert" size={15} />
               <div>
-                <p>You have changes that are not saved.</p>
+                <p>{t('You have changes that are not saved.')}</p>
                 <p class="row-gap">
-                  <button type="button" class="btn sm" onClick={() => setPending(null)}>Keep editing</button>
-                  <button type="button" class="btn sm danger" onClick={() => apply(pending)}>Discard changes</button>
+                  <button type="button" class="btn sm" onClick={() => setPending(null)}>{t('Keep editing')}</button>
+                  <button type="button" class="btn sm danger" onClick={() => apply(pending)}>{t('Discard changes')}</button>
                 </p>
               </div>
             </div>
@@ -157,8 +158,8 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
   useEffect(() => onDirty(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!cat) {
-      const t = window.setTimeout(() => nameRef.current?.focus(), 40);
-      return () => window.clearTimeout(t);
+      const tsk = window.setTimeout(() => nameRef.current?.focus(), 40);
+      return () => window.clearTimeout(tsk);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -226,14 +227,14 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
       fields: finalFields.map(tidyField), createdAt: cat?.createdAt ?? now, updatedAt: now,
     }, now);
     initial.current = snapshotOf(d);
-    ui.toast(cat ? `Saved ${saved.name}` : `Created ${saved.name}. It is ready to use.`);
+    ui.toast(cat ? t('Saved {name}', { name: saved.name }) : t('Created {name}. It is ready to use.', { name: saved.name }));
     onSaved(saved.id);
   };
 
   const hide = () => {
     if (!cat) return;
     const prev = store.archiveCategory(cat.id, Date.now());
-    ui.toast(`Hid ${cat.name}`, prev ? { label: 'Undo', run: () => store.saveCategory({ ...prev, deleted: false }, Date.now()) } : undefined);
+    ui.toast(t('Hid {name}', { name: cat.name }), prev ? { label: t('Undo'), run: () => store.saveCategory({ ...prev, deleted: false }, Date.now()) } : undefined);
     onClose();
   };
 
@@ -244,23 +245,23 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
   return (
     <form class="mgr-form" onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }} noValidate>
       <header class="mgr-head">
-        <button type="button" class="mini phone-only" aria-label="Back to categories" onClick={onBack}><Icon name="back" size={18} /></button>
-        <h2>{cat ? `Edit ${cat.name}` : 'New category'}</h2>
-        <button type="button" class="mini" aria-label="Close" onClick={onClose}><Icon name="x" size={18} /></button>
+        <button type="button" class="mini phone-only" aria-label={t('Back to categories')} onClick={onBack}><Icon name="back" size={18} /></button>
+        <h2>{cat ? t('Edit {name}', { name: cat.name }) : t('New category')}</h2>
+        <button type="button" class="mini" aria-label={t('Close')} onClick={onClose}><Icon name="x" size={18} /></button>
       </header>
 
       <div class="mgr-scroll">
         <div class="field">
-          <label for="cat-name">Name</label>
-          <input id="cat-name" ref={nameRef} class="ctl" type="text" maxLength={40} autocomplete="off" value={d.name} placeholder="Podcast, Side project, Garden…" onInput={(e) => patch({ name: e.currentTarget.value })} aria-invalid={!!errors?.name} />
+          <label for="cat-name">{t('Name')}</label>
+          <input id="cat-name" ref={nameRef} class="ctl" type="text" maxLength={40} autocomplete="off" value={d.name} placeholder={t('Podcast, Side project, Garden…')} onInput={(e) => patch({ name: e.currentTarget.value })} aria-invalid={!!errors?.name} />
           {errors?.name && <p class="err" role="alert">{errors.name}</p>}
         </div>
 
         <div class="field">
-          <span class="flabel" id="cat-color-l">Colour</span>
+          <span class="flabel" id="cat-color-l">{t('Colour')}</span>
           <div class="swatches" role="radiogroup" aria-labelledby="cat-color-l">
             {COLOR_NAMES.map((n, i) => (
-              <button key={n} type="button" role="radio" aria-checked={d.color === i} aria-label={n} class={`sw${d.color === i ? ' on' : ''}`} style={{ background: `var(--k${i})` }} onClick={() => patch({ color: i })}>
+              <button key={n} type="button" role="radio" aria-checked={d.color === i} aria-label={t(n)} class={`sw${d.color === i ? ' on' : ''}`} style={{ background: `var(--k${i})` }} onClick={() => patch({ color: i })}>
                 {d.color === i && <Icon name="check" size={14} />}
               </button>
             ))}
@@ -268,30 +269,30 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
         </div>
 
         <div class="field">
-          <label for="cat-alias">Also called</label>
-          <input id="cat-alias" class="ctl" type="text" autocomplete="off" value={d.aliases} placeholder="pod, listening" onInput={(e) => patch({ aliases: e.currentTarget.value })} />
-          <p class="hint">Words that mean this category when you capture something quickly, separated by commas.</p>
+          <label for="cat-alias">{t('Also called')}</label>
+          <input id="cat-alias" class="ctl" type="text" autocomplete="off" value={d.aliases} placeholder={t('pod, listening')} onInput={(e) => patch({ aliases: e.currentTarget.value })} />
+          <p class="hint">{t('Words that mean this category when you capture something quickly, separated by commas.')}</p>
         </div>
 
         {!cat && s.categories().some((c) => c.fields.length > 0) && d.fields.length === 0 && (
           <div class="field">
-            <label for="cat-copy">Start from</label>
+            <label for="cat-copy">{t('Start from')}</label>
             <select id="cat-copy" class="ctl select-ctl" onChange={(e) => { if (e.currentTarget.value) copyFrom(e.currentTarget.value); e.currentTarget.value = ''; }}>
-              <option value="">An empty category</option>
-              {s.categories().filter((c) => c.fields.length).sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={c.id}>Copy the fields of {c.name}</option>)}
+              <option value="">{t('An empty category')}</option>
+              {s.categories().filter((c) => c.fields.length).sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={c.id}>{t('Copy the fields of {name}', { name: c.name })}</option>)}
             </select>
           </div>
         )}
 
-        <section class="mgr-fields" aria-label="Fields">
+        <section class="mgr-fields" aria-label={t('Fields')}>
           <div class="mgr-fields-head">
             <div>
-              <h3>Fields</h3>
-              <p class="hint">What this category asks for when you track it. Mark the few that matter most to show them on the running card.</p>
+              <h3>{t('Fields')}</h3>
+              <p class="hint">{t('What this category asks for when you track it. Mark the few that matter most to show them on the running card.')}</p>
             </div>
           </div>
 
-          {d.fields.length === 0 && <p class="empty-note">No fields yet. A category works fine without any; add them when you want details like a project, pages or a rating.</p>}
+          {d.fields.length === 0 && <p class="empty-note">{t('No fields yet. A category works fine without any; add them when you want details like a project, pages or a rating.')}</p>}
 
           <ol class="fdefs">
             {d.fields.map((f, i) => {
@@ -306,81 +307,81 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
                   <div class="fdef-head">
                     <button type="button" class="fdef-title" aria-expanded={isOpen} aria-controls={`fd-body-${f.key}`} onClick={() => toggle(f.key)}>
                       <Icon name="down" size={15} class="chev" />
-                      <span class="fdef-label">{f.label.trim() || 'Untitled field'}</span>
+                      <span class="fdef-label">{f.label.trim() || t('Untitled field')}</span>
                       <span class="fdef-type">{info.label}</span>
-                      {f.quick && <span class="badge">On running card</span>}
+                      {f.quick && <span class="badge">{t('On running card')}</span>}
                     </button>
-                    <button type="button" class="mini" aria-label={`Move ${f.label || 'field'} up`} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={15} /></button>
-                    <button type="button" class="mini" aria-label={`Move ${f.label || 'field'} down`} disabled={i === d.fields.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={15} /></button>
-                    <button type="button" class="mini del" aria-label={`Remove ${f.label || 'field'}`} onClick={() => removeField(f.key)}><Icon name="trash" size={15} /></button>
+                    <button type="button" class="mini" aria-label={t('Move {v} up', { v: f.label || t('field') })} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={15} /></button>
+                    <button type="button" class="mini" aria-label={t('Move {v} down', { v: f.label || t('field') })} disabled={i === d.fields.length - 1} onClick={() => move(i, 1)}><Icon name="down" size={15} /></button>
+                    <button type="button" class="mini del" aria-label={t('Remove {v}', { v: f.label || t('field') })} onClick={() => removeField(f.key)}><Icon name="trash" size={15} /></button>
                   </div>
                   {err && <p class="err" role="alert">{err}</p>}
                   {isOpen && (
                     <div class="fdef-body" id={`fd-body-${f.key}`}>
                       <div class="grid2">
                         <div class="field">
-                          <label for={`fd-label-${f.key}`}>Label</label>
-                          <input id={`fd-label-${f.key}`} class="ctl" type="text" maxLength={40} autocomplete="off" value={f.label} placeholder="What is it called?" onInput={(e) => setField(f.key, { label: e.currentTarget.value })} />
+                          <label for={`fd-label-${f.key}`}>{t('Label')}</label>
+                          <input id={`fd-label-${f.key}`} class="ctl" type="text" maxLength={40} autocomplete="off" value={f.label} placeholder={t('What is it called?')} onInput={(e) => setField(f.key, { label: e.currentTarget.value })} />
                         </div>
                         <div class="field">
-                          <label for={`fd-type-${f.key}`}>Type</label>
+                          <label for={`fd-type-${f.key}`}>{t('Type')}</label>
                           <select id={`fd-type-${f.key}`} class="ctl select-ctl" value={f.type} onChange={(e) => setField(f.key, { type: e.currentTarget.value as FieldType })} disabled={types.length < 2}>
-                            {types.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
+                            {types.map((tsk) => <option key={tsk.type} value={tsk.type}>{tsk.label}</option>)}
                           </select>
                         </div>
                       </div>
-                      {savedKeys.has(f.key) && types.length < FIELD_TYPES.length && <p class="hint">The type can only change to a similar one, so what you entered earlier stays readable.</p>}
+                      {savedKeys.has(f.key) && types.length < FIELD_TYPES.length && <p class="hint">{t('The type can only change to a similar one, so what you entered earlier stays readable.')}</p>}
 
                       {info.options && (
                         <div class="field">
-                          <label for={`fd-opts-${f.key}`}>Choices</label>
-                          <textarea id={`fd-opts-${f.key}`} class="ctl" rows={4} value={d.opts[f.key] ?? ''} placeholder={'One per line\nLow\nNormal\nHigh'} onInput={(e) => patch({ opts: { ...d.opts, [f.key]: e.currentTarget.value } })} />
+                          <label for={`fd-opts-${f.key}`}>{t('Choices')}</label>
+                          <textarea id={`fd-opts-${f.key}`} class="ctl" rows={4} value={d.opts[f.key] ?? ''} placeholder={t('One per line\nLow\nNormal\nHigh')} onInput={(e) => patch({ opts: { ...d.opts, [f.key]: e.currentTarget.value } })} />
                         </div>
                       )}
 
                       {sourced && (
                         <div class="field">
-                          <label for={`fd-src-${f.key}`}>{info.options ? 'More choices come from' : 'Suggestions come from'}</label>
+                          <label for={`fd-src-${f.key}`}>{info.options ? t('More choices come from') : t('Suggestions come from')}</label>
                           <select id={`fd-src-${f.key}`} class="ctl select-ctl" value={f.source === 'field' ? 'field' : f.source === 'history' || !info.options ? 'history' : 'list'} onChange={(e) => setField(f.key, { source: e.currentTarget.value as FieldDef['source'], sourceRef: e.currentTarget.value === 'field' ? f.sourceRef ?? links[0]?.ref : undefined })}>
-                            {info.options && <option value="list">Only the choices above</option>}
-                            <option value="history">{info.options ? 'What I have entered here before' : 'What I have entered here before (default)'}</option>
-                            {links.length > 0 && <option value="field">Another field’s values</option>}
+                            {info.options && <option value="list">{t('Only the choices above')}</option>}
+                            <option value="history">{info.options ? t('What I have entered here before') : t('What I have entered here before (default)')}</option>
+                            {links.length > 0 && <option value="field">{t('Another field’s values')}</option>}
                           </select>
                           {f.source === 'field' && (
-                            <select class="ctl select-ctl" aria-label="Field to take values from" value={f.sourceRef ?? ''} onChange={(e) => setField(f.key, { sourceRef: e.currentTarget.value })}>
+                            <select class="ctl select-ctl" aria-label={t('Field to take values from')} value={f.sourceRef ?? ''} onChange={(e) => setField(f.key, { sourceRef: e.currentTarget.value })}>
                               {links.map((l) => <option key={l.ref} value={l.ref}>{l.label}</option>)}
                             </select>
                           )}
                           <p class="hint">
-                            {f.source === 'field' ? 'Whatever you have entered in that field shows up here too. Handy for a project that appears in several categories.' : info.options && (f.source ?? 'list') === 'list' ? 'Fixed list. Nothing else can be picked.' : 'Newly typed values are remembered and offered next time.'}
+                            {f.source === 'field' ? t('Whatever you have entered in that field shows up here too. Handy for a project that appears in several categories.') : info.options && (f.source ?? 'list') === 'list' ? t('Fixed list. Nothing else can be picked.') : t('Newly typed values are remembered and offered next time.')}
                           </p>
                         </div>
                       )}
 
                       {info.unit && (
                         <div class="field narrow">
-                          <label for={`fd-unit-${f.key}`}>Unit <span class="opt-note">optional</span></label>
-                          <input id={`fd-unit-${f.key}`} class="ctl" type="text" maxLength={8} autocomplete="off" value={f.unit ?? ''} placeholder="km, p., %" onInput={(e) => setField(f.key, { unit: e.currentTarget.value })} />
+                          <label for={`fd-unit-${f.key}`}>{t('Unit')} <span class="opt-note">{t('optional')}</span></label>
+                          <input id={`fd-unit-${f.key}`} class="ctl" type="text" maxLength={8} autocomplete="off" value={f.unit ?? ''} placeholder={t('km, p., %')} onInput={(e) => setField(f.key, { unit: e.currentTarget.value })} />
                         </div>
                       )}
 
                       {(f.type === 'text' || f.type === 'longtext' || f.type === 'people' || f.type === 'number') && (
                         <div class="field">
-                          <label for={`fd-ph-${f.key}`}>Placeholder <span class="opt-note">optional</span></label>
+                          <label for={`fd-ph-${f.key}`}>{t('Placeholder')} <span class="opt-note">{t('optional')}</span></label>
                           <input id={`fd-ph-${f.key}`} class="ctl" type="text" maxLength={80} autocomplete="off" value={f.placeholder ?? ''} onInput={(e) => setField(f.key, { placeholder: e.currentTarget.value })} />
                         </div>
                       )}
 
                       <div class="field">
-                        <label for={`fd-help-${f.key}`}>Help text <span class="opt-note">optional</span></label>
-                        <input id={`fd-help-${f.key}`} class="ctl" type="text" maxLength={140} autocomplete="off" value={f.help ?? ''} placeholder="A hint shown while filling it in" onInput={(e) => setField(f.key, { help: e.currentTarget.value })} />
+                        <label for={`fd-help-${f.key}`}>{t('Help text')} <span class="opt-note">{t('optional')}</span></label>
+                        <input id={`fd-help-${f.key}`} class="ctl" type="text" maxLength={140} autocomplete="off" value={f.help ?? ''} placeholder={t('A hint shown while filling it in')} onInput={(e) => setField(f.key, { help: e.currentTarget.value })} />
                       </div>
 
                       <div class="switches">
-                        <label class="check-inline"><input type="checkbox" checked={!!f.quick} onChange={(e) => setField(f.key, { quick: e.currentTarget.checked })} /> Show on the running card</label>
-                        <label class="check-inline"><input type="checkbox" checked={!!f.remember} onChange={(e) => setField(f.key, { remember: e.currentTarget.checked })} /> Start each session with the last value</label>
+                        <label class="check-inline"><input type="checkbox" checked={!!f.quick} onChange={(e) => setField(f.key, { quick: e.currentTarget.checked })} /> {t('Show on the running card')}</label>
+                        <label class="check-inline"><input type="checkbox" checked={!!f.remember} onChange={(e) => setField(f.key, { remember: e.currentTarget.checked })} /> {t('Start each session with the last value')}</label>
                       </div>
-                      {usage > 0 && <p class="hint">{plural(usage, 'entry', 'entries')} {usage === 1 ? 'has' : 'have'} a value here. Removing the field hides it but does not delete it.</p>}
+                      {usage > 0 && <p class="hint">{tn(usage, '{n} entry has a value here. Removing the field hides it but does not delete it.', '{n} entries have a value here. Removing the field hides it but does not delete it.')}</p>}
                     </div>
                   )}
                 </li>
@@ -389,24 +390,24 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
           </ol>
 
           {adding ? (
-            <div class="type-grid" role="group" aria-label="Choose a field type">
-              {FIELD_TYPES.map((t) => (
-                <button key={t.type} type="button" class="type-tile" onClick={() => addField(t.type)}>
-                  <strong>{t.label}</strong>
-                  <span>{t.hint}</span>
+            <div class="type-grid" role="group" aria-label={t('Choose a field type')}>
+              {FIELD_TYPES.map((tsk) => (
+                <button key={tsk.type} type="button" class="type-tile" onClick={() => addField(tsk.type)}>
+                  <strong>{tsk.label}</strong>
+                  <span>{tsk.hint}</span>
                 </button>
               ))}
-              <button type="button" class="btn ghost sm" onClick={() => setAdding(false)}>Cancel</button>
+              <button type="button" class="btn ghost sm" onClick={() => setAdding(false)}>{t('Cancel')}</button>
             </div>
           ) : (
-            <button type="button" class="btn add-field" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> Add a field</button>
+            <button type="button" class="btn add-field" onClick={() => setAdding(true)}><Icon name="plus" size={15} /> {t('Add a field')}</button>
           )}
         </section>
 
         {previewFields.length > 0 && (
-          <section class="mgr-preview" aria-label="Preview">
-            <h3>Preview</h3>
-            <p class="hint">How it looks when you fill it in. Nothing here is saved.</p>
+          <section class="mgr-preview" aria-label={t('Preview')}>
+            <h3>{t('Preview')}</h3>
+            <p class="hint">{t('How it looks when you fill it in. Nothing here is saved.')}</p>
             {previewFields.map((f) => (
               <div class="field" key={`${f.key}-${f.type}-${JSON.stringify(f.options)}-${f.source}-${f.sourceRef}`}>
                 <label for={`pv-${f.key}`}>{f.label}</label>
@@ -418,18 +419,18 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
         )}
 
         {cat && (
-          <section class="mgr-danger" aria-label="More">
-            {isSeed && <button type="button" class="btn ghost sm" onClick={resetToDefaults}><Icon name="repeat" size={14} /> Reset fields to the defaults</button>}
+          <section class="mgr-danger" aria-label={t('More')}>
+            {isSeed && <button type="button" class="btn ghost sm" onClick={resetToDefaults}><Icon name="repeat" size={14} /> {t('Reset fields to the defaults')}</button>}
             {!confirmHide ? (
-              <button type="button" class="btn danger sm" onClick={() => setConfirmHide(true)}><Icon name="trash" size={14} /> Hide this category</button>
+              <button type="button" class="btn danger sm" onClick={() => setConfirmHide(true)}><Icon name="trash" size={14} /> {t('Hide this category')}</button>
             ) : (
               <div class="notice warn">
                 <Icon name="alert" size={15} />
                 <div>
-                  <p>Hide {cat.name}? It leaves every list{entryCount ? `, and your ${plural(entryCount, 'entry', 'entries')} keep it` : ''}. Typing the name again brings it back.</p>
+                  <p>{(entryCount ? tn(entryCount, 'Hide {name}? It leaves every list, and your {n} entry keeps it. Typing the name again brings it back.', 'Hide {name}? It leaves every list, and your {n} entries keep it. Typing the name again brings it back.', { name: cat.name }) : t('Hide {name}? It leaves every list. Typing the name again brings it back.', { name: cat.name }))}</p>
                   <p class="row-gap">
-                    <button type="button" class="btn sm" onClick={() => setConfirmHide(false)}>Cancel</button>
-                    <button type="button" class="btn sm danger" onClick={hide}>Hide</button>
+                    <button type="button" class="btn sm" onClick={() => setConfirmHide(false)}>{t('Cancel')}</button>
+                    <button type="button" class="btn sm danger" onClick={hide}>{t('Hide')}</button>
                   </p>
                 </div>
               </div>
@@ -440,8 +441,8 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
 
       <footer class="dlg-foot">
         <span class="spacer" />
-        <button type="button" class="btn ghost" onClick={onClose}>{dirty ? 'Cancel' : 'Close'}</button>
-        <button type="submit" class="btn primary" disabled={!dirty && !!cat}>{cat ? 'Save changes' : 'Create category'} <kbd class="on-accent">{MOD} ↵</kbd></button>
+        <button type="button" class="btn ghost" onClick={onClose}>{dirty ? t('Cancel') : t('Close')}</button>
+        <button type="submit" class="btn primary" disabled={!dirty && !!cat}>{cat ? t('Save changes') : t('Create category')} <kbd class="on-accent">{MOD} ↵</kbd></button>
       </footer>
     </form>
   );

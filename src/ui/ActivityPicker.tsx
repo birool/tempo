@@ -1,3 +1,4 @@
+import { getLang, t } from '../i18n';
 import { useMemo, useState } from 'preact/hooks';
 import { store } from '../app';
 import { pickerItems, type PickItem } from '../core/picker';
@@ -6,7 +7,7 @@ import { useData, useNow } from './hooks';
 import { Icon } from './icons';
 
 /** Names of the general activities follow the interface language. */
-export const pickerLang = (): 'en' | 'tr' => (/^tr/i.test(navigator.language || '') ? 'tr' : 'en');
+export const pickerLang = (): 'en' | 'tr' => getLang();
 
 function Chip({ item, onPick }: { item: PickItem; onPick: (i: PickItem) => void }) {
   const s = useData();
@@ -24,7 +25,7 @@ function Chip({ item, onPick }: { item: PickItem; onPick: (i: PickItem) => void 
  * Pick what you did instead of typing a title and a category: what you usually do now, then everyday activities,
  * and the search box doubles as "something else" so a custom entry is always one Enter away.
  */
-export function ActivityPicker({ id, onPick, onCustom, autoFocus, label = 'What are you doing?' }: {
+export function ActivityPicker({ id, onPick, onCustom, autoFocus, label = t('What are you doing?') }: {
   id: string; onPick: (item: PickItem) => void; onCustom: (text: string) => void; autoFocus?: boolean; label?: string;
 }) {
   const s = useData();
@@ -48,7 +49,7 @@ export function ActivityPicker({ id, onPick, onCustom, autoFocus, label = 'What 
         <label for={id}>{label}</label>
         <input
           id={id} class="ctl" type="text" maxLength={120} autocomplete="off" autoFocus={autoFocus} value={q}
-          placeholder="Search, or type your own" onInput={(e) => setQ(e.currentTarget.value)}
+          placeholder={t('Search, or type your own')} onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && q.trim()) {
               e.preventDefault();
@@ -58,24 +59,24 @@ export function ActivityPicker({ id, onPick, onCustom, autoFocus, label = 'What 
         />
       </div>
       {q.trim() ? (
-        <div class="pk-results" role="group" aria-label="Matches">
+        <div class="pk-results" role="group" aria-label={t('Matches')}>
           {r.matches.map((m) => <Chip key={m.key} item={m} onPick={onPick} />)}
           {r.custom && (
             <button type="button" class="pill pk-custom" onClick={() => onCustom(r.custom as string)}>
               <Icon name="plus" size={14} />
-              <span class="pill-main">Use “{r.custom}”</span>
-              <span class="pill-sub">your own</span>
+              <span class="pill-main">{t('Use “{custom}”', { custom: r.custom })}</span>
+              <span class="pill-sub">{t('your own')}</span>
             </button>
           )}
         </div>
       ) : (
         <>
-          <div class="pk-block" role="group" aria-label="Suggested for now">
-            <span class="smart-label">For now</span>
+          <div class="pk-block" role="group" aria-label={t('Suggested for now')}>
+            <span class="smart-label">{t('For now')}</span>
             <div class="pk-chips">{r.suggested.map((i) => <Chip key={i.key} item={i} onPick={onPick} />)}</div>
           </div>
           <button type="button" class="link-btn" aria-expanded={browse} onClick={() => setBrowse(!browse)}>
-            {browse ? 'Hide everyday activities' : 'Browse everyday activities'}
+            {browse ? t('Hide everyday activities') : t('Browse everyday activities')}
           </button>
           {browse && (
             <div class="pk-groups">

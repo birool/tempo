@@ -1,10 +1,10 @@
+import { t, tn } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { applyTimelineEdit, patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
+import { patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
 import { store } from '../app';
 import { fold, matchActivity } from '../core/activities';
 import { carryForThread, fieldsForEntry, formatValue, isEmptyValue } from '../core/fields';
 import { commonMatch, pickerItems } from '../core/picker';
-import { resizeStart } from '../core/timeline-edit';
 import { rememberedData, type StartSuggestion } from '../core/suggest';
 import { buildThreads, findThread, recap, searchThreads } from '../core/threads';
 import { activeMs, breakMs, findOverlaps, fmtClock, fmtDuration, fmtTime, fmtWhen, isPaused, MIN, startOfDay } from '../core/time';
@@ -74,7 +74,7 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
 
   return (
     <div class="details">
-      <div class="chips" role="group" aria-label="Details">
+      <div class="chips" role="group" aria-label={t('Details')}>
         {visible.map((f) => {
           const filled = !isEmptyValue(e.data[f.key]);
           return (
@@ -93,7 +93,7 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
                 )}
               </button>
               {filled && (
-                <button type="button" class="fchip-x" aria-label={`Clear ${f.label}`} onClick={() => setRunningField(f.key, null)}>
+                <button type="button" class="fchip-x" aria-label={t('Clear {label}', { label: f.label })} onClick={() => setRunningField(f.key, null)}>
                   <Icon name="x" size={12} />
                 </button>
               )}
@@ -102,22 +102,22 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
         })}
         {hiddenCount > 0 && (
           <button type="button" class="fchip ghost" onClick={() => setAll(true)}>
-            More ({hiddenCount})
+            {t('More ({hiddenCount})', { hiddenCount })}
           </button>
         )}
         {cat && (
-          <button type="button" class="fchip ghost" onClick={() => ui.openCategories(cat.id)} aria-label={`Edit ${cat.name} fields`}>
-            <Icon name="tune" size={13} /> Fields
+          <button type="button" class="fchip ghost" onClick={() => ui.openCategories(cat.id)} aria-label={t('Edit {name} fields', { name: cat.name })}>
+            <Icon name="tune" size={13} /> {t('Fields')}
           </button>
         )}
         {!showTags && (
           <button type="button" class="fchip ghost" onClick={() => setTagsOpen(true)}>
-            <Icon name="plus" size={13} /> Tag
+            <Icon name="plus" size={13} /> {t('Tag')}
           </button>
         )}
         {!showNote && (
           <button type="button" class="fchip ghost" onClick={() => setNoteOpen(true)}>
-            <Icon name="plus" size={13} /> Note
+            <Icon name="plus" size={13} /> {t('Note')}
           </button>
         )}
       </div>
@@ -127,7 +127,7 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
           <div class="fp-head">
             <label for="fp-input">{field.label}</label>
             <button type="button" class="btn sm ghost" onClick={() => setOpen(null)}>
-              <Icon name="check" size={14} /> Done
+              <Icon name="check" size={14} /> {t('Done')}
             </button>
           </div>
           {field.help && <p class="hint">{field.help}</p>}
@@ -149,8 +149,8 @@ function Details({ e, cat }: { e: Entry; cat: Category | undefined }) {
       {showNote && (
         <div class="fpanel">
           <div class="field">
-            <label for="run-note">Note</label>
-            <InlineText class="ctl" multi maxLength={600} value={e.note} placeholder="Anything worth remembering" ariaLabel="Note" onCommit={(note) => patchRunning({ note })} />
+            <label for="run-note">{t('Note')}</label>
+            <InlineText class="ctl" multi maxLength={600} value={e.note} placeholder={t('Anything worth remembering')} ariaLabel="Note" onCommit={(note) => patchRunning({ note })} />
           </div>
         </div>
       )}
@@ -175,16 +175,16 @@ function Continuity({ e, cat }: { e: Entry; cat: Category | undefined }) {
       <div class="cont-line">
         <Icon name="repeat" size={14} />
         <span>
-          Picked up from {fmtWhen(th.lastStart, now)} · {fmtDuration(th.totalMs)} over {th.sessions} {th.sessions === 1 ? 'session' : 'sessions'}
+          {tn(th.sessions, 'Picked up from {fmtWhen} · {fmtDuration} over {n} session', 'Picked up from {fmtWhen} · {fmtDuration} over {n} sessions', { fmtWhen: fmtWhen(th.lastStart, now), fmtDuration: fmtDuration(th.totalMs) })}
         </span>
         {items.length > 0 && (
           <button type="button" class="link-btn" aria-expanded={open} aria-controls="recap" onClick={() => setOpen(!open)}>
-            {open ? 'Hide last time' : 'Last time'}
+            {open ? t('Hide last time') : t('Last time')}
           </button>
         )}
       </div>
       {open && items.length > 0 && (
-        <dl class="recap" id="recap" aria-label="What you left last time">
+        <dl class="recap" id="recap" aria-label={t('What you left last time')}>
           {items.map((i) => (
             <div class="recap-item" key={i.label}>
               <dt>{i.label}</dt>
@@ -199,25 +199,6 @@ function Continuity({ e, cat }: { e: Entry; cat: Category | undefined }) {
 
 /* ---------- running ---------- */
 
-/** Right after a start: "it was actually earlier?" in one tap, instead of choosing a time before starting. */
-function StartedEarlier({ e, now }: { e: Entry; now: number }) {
-  const [hidden, setHidden] = useState(false);
-  if (hidden || isPaused(e) || now - e.createdAt > 5 * MIN) return null;
-  const back = (min: number) => {
-    const r = resizeStart(store.entries(), e, e.start - min * MIN, now, { step: MIN });
-    if (r.changed.length) applyTimelineEdit(r, 'Moved');
-    else ui.toast(r.stoppedBy ? `Can't go back further: ${entryName(r.stoppedBy)} is there` : 'No room to go back further');
-  };
-  return (
-    <div class="started-earlier" role="group" aria-label="Started earlier than now?">
-      <span class="sub small">Started earlier?</span>
-      {[5, 15, 30, 60].map((m) => <button key={m} type="button" class="chip sm" onClick={() => back(m)}>−{m < 60 ? `${m}m` : '1h'}</button>)}
-      <button type="button" class="icon-btn sm" aria-label="Hide" onClick={() => setHidden(true)}><Icon name="x" size={14} /></button>
-    </div>
-  );
-}
-
-
 function RunningCard({ e }: { e: Entry }) {
   const s = useData();
   const now = useNow(1000);
@@ -230,33 +211,31 @@ function RunningCard({ e }: { e: Entry }) {
   useEffect(() => setCatText(cat?.name ?? ''), [cat?.name]);
 
   return (
-    <section class={`card timer running${paused ? ' paused' : ''}`} aria-label="Running timer">
+    <section class={`card timer running${paused ? ' paused' : ''}`} aria-label={t('Running timer')}>
       <div class="run-top">
-        <span class="live"><i /> {paused ? 'On a break' : 'Tracking'}</span>
+        <span class="live"><i /> {paused ? t('On a break') : t('Tracking')}</span>
         <span class="spacer" />
-        <button type="button" class="icon-btn" aria-label="Focus mode" title="Focus mode (F)" onClick={() => ui.set({ focus: true })}>
+        <button type="button" class="icon-btn" aria-label={t('Focus mode')} title={t('Focus mode (F)')} onClick={() => ui.set({ focus: true })}>
           <Icon name="focus" />
         </button>
-        <button type="button" class="icon-btn" aria-label="Edit times and breaks" title="Edit times and breaks" onClick={() => ui.openEntry(e)}>
+        <button type="button" class="icon-btn" aria-label={t('Edit times and breaks')} title={t('Edit times and breaks')} onClick={() => ui.openEntry(e)}>
           <Icon name="edit" />
         </button>
       </div>
 
-      <div class="clock" role="timer" aria-label="Elapsed time">{fmtClock(elapsed)}</div>
+      <div class="clock" role="timer" aria-label={t('Elapsed time')}>{fmtClock(elapsed)}</div>
       <div class="run-meta">
         {paused ? (
-          <div class="subclock"><Icon name="cup" size={15} /> Break for {fmtClock(now - pauseStart)}. Resume when you are back.</div>
+          <div class="subclock"><Icon name="cup" size={15} /> {t('Break for {fmtClock}. Resume when you are back.', { fmtClock: fmtClock(now - pauseStart) })}</div>
         ) : (
-          <div class="subclock">Started {fmtTime(e.start)}{breaks > 0 ? ` · ${fmtDuration(breaks)} on breaks` : ''}</div>
+          <div class="subclock">{(breaks > 0 ? t('Started {fmtTime} · {fmtDuration} on breaks', { fmtTime: fmtTime(e.start), fmtDuration: fmtDuration(breaks) }) : t('Started {fmtTime}', { fmtTime: fmtTime(e.start) }))}</div>
         )}
         {/* <div class="run-cat">
-          <CategoryCombobox id="run-cat" variant="pill" value={catText} onChange={setCatText} onCommit={setRunningCategory} placeholder="No category" label="Category of the running timer" />
+          <CategoryCombobox id="run-cat" variant="pill" value={catText} onChange={setCatText} onCommit={setRunningCategory} placeholder={t('No category')} label={t('Category of the running timer')} />
         </div> */}
       </div>
 
-      <StartedEarlier e={e} now={now} />
-
-      <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? `${cat.name}, add a title` : 'Add a title'} ariaLabel="Title" onCommit={(title) => patchRunning({ title })} />
+      <InlineText class="run-title" maxLength={120} value={e.title} placeholder={cat ? t('{name}, add a title', { name: cat.name }) : t('Add a title')} ariaLabel={t('Title')} onCommit={(title) => patchRunning({ title })} />
 
       <LinkedTask taskId={e.taskId} projectId={e.projectId} />
 
@@ -268,20 +247,20 @@ function RunningCard({ e }: { e: Entry }) {
 
       <div class="actions run-actions">
         <button type="button" class="btn stop lg" onClick={() => { (document.activeElement as HTMLElement | null)?.blur?.(); stopTimer(); }}>
-          <Icon name="stop" size={24} /> <span class="blbl">Stop </span>
+          <Icon name="stop" size={24} /> <span class="blbl">{t('Stop')} </span>
         </button>
-        <button type="button" class="btn lg ico" aria-label={paused ? 'Resume' : 'Pause'} title={paused ? 'Resume' : 'Pause'} onClick={togglePause}>
-          <Icon name={paused ? 'play' : 'pause'} size={15} /> <span class="blbl">{paused ? 'Resume' : 'Pause'}</span>
+        <button type="button" class="btn lg ico" aria-label={paused ? t('Resume') : t('Pause')} title={paused ? t('Resume') : t('Pause')} onClick={togglePause}>
+          <Icon name={paused ? 'play' : 'pause'} size={15} /> <span class="blbl">{paused ? t('Resume') : t('Pause')}</span>
         </button>
         <span class="spacer" />
-        <button type="button" class="btn ghost ico" aria-label="Switch activity" title="Switch activity" onClick={() => ui.set({ palette: true })}>
-          <Icon name="switch" size={24} /> <span class="blbl">Switch</span>
+        <button type="button" class="btn ghost ico" aria-label={t('Switch activity')} title={t('Switch activity')} onClick={() => ui.set({ palette: true })}>
+          <Icon name="switch" size={24} /> <span class="blbl">{t('Switch')}</span>
         </button>
-        <button type="button" class="btn ghost ico" aria-label="Catch up" title="Reconstruct what happened since this timer started" onClick={() => ui.openCatchUp(e.id)}>
-          <Icon name="clock" size={24} /> <span class="blbl">Catch up</span>
+        <button type="button" class="btn ghost ico" aria-label={t('Catch up')} title={t('Reconstruct what happened since this timer started')} onClick={() => ui.openCatchUp(e.id)}>
+          <Icon name="clock" size={24} /> <span class="blbl">{t('Catch up')}</span>
         </button>
-        <button type="button" class="btn ghost ico" aria-label="Discard" title="Discard this timer" onClick={discardTimer}>
-          <Icon name="trash" size={24} /> <span class="blbl">Discard</span>
+        <button type="button" class="btn ghost ico" aria-label={t('Discard')} title={t('Discard this timer')} onClick={discardTimer}>
+          <Icon name="trash" size={24} /> <span class="blbl">{t('Discard')}</span>
         </button>
       </div>
     </section>
@@ -295,8 +274,8 @@ function parseStartText(text: string, now: number): number {
   if (!m) return now;
   const d = new Date(now);
   d.setHours(Number(m[1]), Number(m[2]), 0, 0);
-  const t = d.getTime();
-  return t > now + 60_000 ? t - 86_400_000 : Math.min(t, now);
+  const tsk = d.getTime();
+  return tsk > now + 60_000 ? tsk - 86_400_000 : Math.min(tsk, now);
 }
 
 function StartCard() {
@@ -332,15 +311,15 @@ function StartCard() {
   const everyday = !thread && !known && !catText.trim() && title.trim() ? commonMatch(s.categories(), title) : null;
 
   const submit = () => {
-    const t = Date.now();
+    const tsk = Date.now();
     const th = resolveThread();
     const entries = store.entries();
     const inLibrary = !th && !catText.trim() && title.trim() ? matchActivity(store.categories(), title) : null;
     const everydayHit = !th && !inLibrary && !catText.trim() && title.trim() ? commonMatch(store.categories(), title) : null;
-    const c = catText.trim() ? store.ensureCategory(catText, t) : th?.categoryId ? store.category(th.categoryId) : inLibrary ? inLibrary.category : everydayHit ? (everydayHit.categoryId ? store.category(everydayHit.categoryId) : store.ensureCategory(everydayHit.categoryName, t)) : undefined;
+    const c = catText.trim() ? store.ensureCategory(catText, tsk) : th?.categoryId ? store.category(th.categoryId) : inLibrary ? inLibrary.category : everydayHit ? (everydayHit.categoryId ? store.category(everydayHit.categoryId) : store.ensureCategory(everydayHit.categoryName, tsk)) : undefined;
     const base = rememberedData(entries, c);
     startTimer({
-      title, categoryId: c ? c.id : null, tags: tags.length ? tags : th ? th.last.tags : [], note, start: startText ? parseStartText(startText, t) : t,
+      title, categoryId: c ? c.id : null, tags: tags.length ? tags : th ? th.last.tags : [], note, start: startText ? parseStartText(startText, tsk) : tsk,
       data: th && c ? { ...base, ...carryForThread(c, th.last.data) } : base,
     });
     setTitle(''); setCatText(''); setTags([]); setNote(''); setStartText(''); setMore(false);
@@ -359,11 +338,11 @@ function StartCard() {
   const threadCat = thread ? s.category(thread.categoryId) : undefined;
 
   const titleItems = (query: string): Item[] => [
-    ...searchThreads(s.entries(), query, 5).map((t) => ({
-      value: t.key,
-      label: t.title,
-      color: catColor(s.category(t.categoryId)),
-      hint: [s.category(t.categoryId)?.name, fmtWhen(t.lastStart, now)].filter(Boolean).join(' · '),
+    ...searchThreads(s.entries(), query, 5).map((tsk) => ({
+      value: tsk.key,
+      label: tsk.title,
+      color: catColor(s.category(tsk.categoryId)),
+      hint: [s.category(tsk.categoryId)?.name, fmtWhen(tsk.lastStart, now)].filter(Boolean).join(' · '),
     })),
     ...pickerItems(s.entries(), s.categories(), now, { lang: pickerLang(), query }).matches
       .filter((m) => m.source !== 'yours')
@@ -386,22 +365,22 @@ function StartCard() {
   };
 
   return (
-    <form class="card timer idle" onSubmit={(ev) => { ev.preventDefault(); submit(); }} aria-label="Start a timer">
+    <form class="card timer idle" onSubmit={(ev) => { ev.preventDefault(); submit(); }} aria-label={t('Start a timer')}>
       <div class="timer-head">
-        <span class="eyebrow">Start tracking</span>
+        <span class="eyebrow">{t('Start tracking')}</span>
         <span class="kbd-hint" aria-hidden="true"><kbd>{MOD}</kbd><kbd>↵</kbd></span>
       </div>
       <div class="start-row">
         <ComboInput
           id="title" inputRef={titleRef} value={title} wrapperClass="title-combo" ctlClass="title-input"
-          ariaLabel="What are you doing?" placeholder="What are you doing?"
+          ariaLabel="What are you doing?" placeholder={t('What are you doing?')}
           getItems={titleItems} onChange={(text) => setTitle(text.slice(0, 120))} onPick={pickThread}
         />
         <div class="start-cat">
-          <CategoryCombobox id="cat" value={catText} onChange={setCatText} onCommit={setCatText} placeholder="Category (optional)" />
+          <CategoryCombobox id="cat" value={catText} onChange={setCatText} onCommit={setCatText} placeholder={t('Category (optional)')} />
         </div>
         <button class="btn primary lg" type="submit">
-          <Icon name="play" size={15} /> Start
+          <Icon name="play" size={15} /> {t('Start')}
         </button>
       </div>
 
@@ -409,13 +388,13 @@ function StartCard() {
         <p class="preview continues">
           <Icon name="repeat" size={14} />
           <span>
-            Continues {threadCat ? `${threadCat.name} work` : 'earlier work'} from {fmtWhen(thread.lastStart, now)} · {fmtDuration(thread.totalMs)} so far, details carried over
+            {(threadCat ? t('Continues {name} work from {fmtWhen} · {fmtDuration} so far, details carried over', { name: threadCat.name, fmtWhen: fmtWhen(thread.lastStart, now), fmtDuration: fmtDuration(thread.totalMs) }) : t('Continues earlier work from {fmtWhen} · {fmtDuration} so far, details carried over', { fmtWhen: fmtWhen(thread.lastStart, now), fmtDuration: fmtDuration(thread.totalMs) }))}
           </span>
         </p>
       ) : (
         preview.length > 0 && (
           <p class="preview">
-            Once started, add <span>{preview.map((f) => f.label).join(' · ')}</span>
+            {t('Once started, add')} <span>{preview.map((f) => f.label).join(' · ')}</span>
           </p>
         )
       )}
@@ -424,46 +403,46 @@ function StartCard() {
         <p class="preview continues act-hint">
           <Icon name="sparkle" size={14} />
           <span>
-            {known.kind === 'name' ? 'In your library' : `Recognised as ${known.activity.name}`} · {known.category.name}{known.activity.typicalMin ? ` · usually ${fmtDuration(known.activity.typicalMin * MIN)}` : ''}
+            {known.kind === 'name' ? t('In your library') : t('Recognised as {name}', { name: known.activity.name })} · {known.category.name}{known.activity.typicalMin ? t(' · usually {time}', { time: fmtDuration(known.activity.typicalMin * MIN) }) : ''}
           </span>
-          {fold(title) !== fold(known.activity.name) && <button type="button" class="link-btn" onClick={() => setTitle(known.activity.name)}>Use “{known.activity.name}”</button>}
+          {fold(title) !== fold(known.activity.name) && <button type="button" class="link-btn" onClick={() => setTitle(known.activity.name)}>{t('Use “{name}”', { name: known.activity.name })}</button>}
         </p>
       )}
 
       {everyday && (
         <p class="preview continues act-hint">
           <Icon name="sparkle" size={14} />
-          <span>Everyday activity · {everyday.categoryName}{everyday.typicalMin ? ` · usually ${fmtDuration(everyday.typicalMin * MIN)}` : ''}</span>
+          <span>{(everyday.typicalMin ? t('Everyday activity · {categoryName} · usually {time}', { categoryName: everyday.categoryName, time: fmtDuration(everyday.typicalMin * MIN) }) : t('Everyday activity · {categoryName}', { categoryName: everyday.categoryName }))}</span>
         </p>
       )}
 
       {!cat && catText.trim() && (
         <button type="button" class="link-btn" onClick={() => ui.openCategories('new', catText.trim())}>
-          <Icon name="tune" size={13} /> Set up “{catText.trim()}” with its own fields
+          <Icon name="tune" size={13} /> {t('Set up “{trim}” with its own fields', { trim: catText.trim() })}
         </button>
       )}
 
       <button type="button" class="link-btn" aria-expanded={more} aria-controls="more-start" onClick={() => setMore(!more)}>
-        {more ? 'Fewer options' : 'Start time, tags, note'}
+        {more ? t('Fewer options') : t('Start time, tags, note')}
       </button>
       {more && (
         <div class="more-grid" id="more-start">
           <div class="field">
-            <label for="startAt">Started at</label>
+            <label for="startAt">{t('Started at')}</label>
             <div class="timewrap">
               <input id="startAt" class="ctl mono" type="time" value={startText} onInput={(e) => setStartText(e.currentTarget.value)} />
-              {startText && <button class="link-btn" type="button" onClick={() => setStartText('')}>Now</button>}
+              {startText && <button class="link-btn" type="button" onClick={() => setStartText('')}>{t('Now')}</button>}
             </div>
             <p class={`hint${overlaps.length ? ' warn' : ''}`}>
               {overlaps.length
-                ? `Overlaps ${entryName(overlaps[0].entry)}${overlaps.length > 1 ? ` and ${overlaps.length - 1} more` : ''}. Both are kept, and you can adjust either one afterwards.`
-                : backdated ? `Started ${fmtDuration(now - startTs)} ago` : 'Starts now'}
+                ? (overlaps.length > 1 ? t('Overlaps {name} and {n} more. Both are kept, and you can adjust either one afterwards.', { name: entryName(overlaps[0].entry), n: overlaps.length - 1 }) : t('Overlaps {name}. Both are kept, and you can adjust either one afterwards.', { name: entryName(overlaps[0].entry) }))
+                : backdated ? t('Started {time} ago', { time: fmtDuration(now - startTs) }) : t('Starts now')}
             </p>
           </div>
           <TagInput id="start-tags" tags={tags} onChange={setTags} />
           <div class="field wide">
-            <label for="start-note">Note</label>
-            <textarea id="start-note" class="ctl" rows={2} maxLength={600} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder="Optional" />
+            <label for="start-note">{t('Note')}</label>
+            <textarea id="start-note" class="ctl" rows={2} maxLength={600} value={note} onInput={(e) => setNote(e.currentTarget.value)} placeholder={t('Optional')} />
           </div>
         </div>
       )}
@@ -477,7 +456,9 @@ export function SmartStart() {
   const s = useData();
   const now = useNow(60_000);
   const running = s.running();
-  const norm = (t: string) => t.trim().toLowerCase();
+  // "I actually started a while ago": a second tap on a chip, never reaching back into the previous entry.
+  const [ago, setAgo] = useState(0);
+  const norm = (tsk: string) => tsk.trim().toLowerCase();
   const version = store.getVersion();
   const hour = new Date(now).getHours();
   // What has just ended, so the usual next thing can come first. Only counts for the next hour.
@@ -488,12 +469,15 @@ export function SmartStart() {
     [version, hour, running?.title, after],
   );
   if (!items.length) return null;
-  const label = running ? 'Switch to' : 'Start';
+  const label = running ? t('Switch to') : t('Start');
+  const room = running ? now - running.start : lastDone ? now - (lastDone.end as number) : 24 * 60 * MIN;
+  const offsets = (running ? [0, 5, 15, 30] : [0, 10, 30, 60]).filter((m) => m === 0 || room > (m + 1) * MIN);
   const begin = (x: (typeof items)[number]) => {
-    const t = Date.now();
-    const categoryId = x.categoryId ?? (x.categoryName ? store.ensureCategory(x.categoryName, t).id : null);
+    const tsk = Date.now();
+    const categoryId = x.categoryId ?? (x.categoryName ? store.ensureCategory(x.categoryName, tsk).id : null);
     const sug: StartSuggestion = { key: x.key, title: x.title, categoryId, data: x.data ?? {}, tags: x.tags ?? [], ...(x.projectId ? { projectId: x.projectId } : {}), score: 0, last: 0 };
-    startFromSuggestion(sug, 0);
+    startFromSuggestion(sug, ago * MIN);
+    setAgo(0);
   };
 
   return (
@@ -502,6 +486,25 @@ export function SmartStart() {
   <div class="smart-time-row">
     <span class="smart-label">{label}</span>
 
+    {offsets.length > 1 && (
+      <span
+        class="seg smart-ago"
+        role="group"
+        aria-label={running ? t('When did you switch?') : t('When did you start?')}
+      >
+        {offsets.map((m) => (
+          <button
+            key={m}
+            type="button"
+            class={`seg-btn${ago === m ? ' on' : ''}`}
+            aria-pressed={ago === m}
+            onClick={() => setAgo(m)}
+          >
+            {m === 0 ? t('Now') : m >= 60 ? t('{n} h ago', { n: m / 60 }) : t('{n} min', { n: m })}
+          </button>
+        ))}
+      </span>
+    )}
   </div>
 
   <div class="smart-suggestions">
@@ -524,7 +527,7 @@ export function SmartStart() {
           <span class="pill-main">{x.title}</span>
           <span class="pill-sub">
             {usualNext
-              ? 'usually next'
+              ? t('usually next')
               : x.categoryName && x.categoryName !== x.title
                 ? x.categoryName
                 : ''}

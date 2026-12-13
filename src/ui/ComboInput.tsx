@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { ComponentChildren, Ref, TargetedKeyboardEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useData } from './hooks';
@@ -134,7 +135,7 @@ export function ComboInput(p: ComboProps) {
       />
       {p.value && (
         <button
-          type="button" class="combo-clear" tabIndex={-1} aria-label={p.clearLabel ?? 'Clear'}
+          type="button" class="combo-clear" tabIndex={-1} aria-label={p.clearLabel ?? t('Clear')}
           onMouseDown={(e) => {
             e.preventDefault(); // keep focus in the field
             p.onChange('');
@@ -191,13 +192,13 @@ interface CategoryProps {
   variant?: 'field' | 'pill';
 }
 
-export function CategoryCombobox({ id, value, onChange, onCommit, placeholder = 'Category', label = 'Category', variant = 'field' }: CategoryProps) {
+export function CategoryCombobox({ id, value, onChange, onCommit, placeholder = t('Category'), label = t('Category'), variant = 'field' }: CategoryProps) {
   const s = useData();
   const cats = s.categories();
   const match = cats.find((c) => c.name.toLowerCase() === value.trim().toLowerCase());
   const canon = (text: string) => {
-    const t = text.trim().replace(/\s+/g, ' ');
-    return cats.find((c) => c.name.toLowerCase() === t.toLowerCase())?.name ?? t;
+    const tsk = text.trim().replace(/\s+/g, ' ');
+    return cats.find((c) => c.name.toLowerCase() === tsk.toLowerCase())?.name ?? tsk;
   };
 
   const getItems = (query: string, typed: boolean): Item[] => {
@@ -217,7 +218,7 @@ export function CategoryCombobox({ id, value, onChange, onCommit, placeholder = 
       hint: c.fields.filter((f) => f.quick).slice(0, 2).map((f) => f.label).join(' · '),
     }));
     const raw = query.trim();
-    if (typed && raw && !cats.some((c) => c.name.toLowerCase() === raw.toLowerCase())) items.push({ value: raw, label: `Create “${raw}”`, create: true });
+    if (typed && raw && !cats.some((c) => c.name.toLowerCase() === raw.toLowerCase())) items.push({ value: raw, label: t('Create “{raw}”', { raw }), create: true });
     return items;
   };
 
@@ -231,7 +232,7 @@ export function CategoryCombobox({ id, value, onChange, onCommit, placeholder = 
       ctlClass={variant === 'pill' ? 'ctl pill-ctl' : 'ctl'}
       before={<span class="swatch combo-swatch" style={{ background: value.trim() ? catColor(match) : 'transparent' }} aria-hidden="true" />}
       after={({ toggle }) => (
-        <button class="combo-btn" type="button" tabIndex={-1} aria-label="Show all categories" onMouseDown={(e) => { e.preventDefault(); toggle(); }}>
+        <button class="combo-btn" type="button" tabIndex={-1} aria-label={t('Show all categories')} onMouseDown={(e) => { e.preventDefault(); toggle(); }}>
           <Icon name="down" />
         </button>
       )}
@@ -256,8 +257,8 @@ export function CategoryCombobox({ id, value, onChange, onCommit, placeholder = 
 
 /* ---------- tags ---------- */
 
-export const normTag = (t: string): string =>
-  t.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
+export const normTag = (tsk: string): string =>
+  tsk.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
 
 interface TagProps {
   id: string;
@@ -267,24 +268,24 @@ interface TagProps {
   placeholder?: string;
 }
 
-export function TagInput({ id, tags, onChange, label = 'Tags', placeholder = 'Add a tag and press Enter' }: TagProps) {
+export function TagInput({ id, tags, onChange, label = t('Tags'), placeholder = t('Add a tag and press Enter') }: TagProps) {
   const s = useData();
   const [text, setText] = useState('');
   const ref = useRef<HTMLInputElement>(null);
 
   const add = (raw: string) => {
-    const t = normTag(raw);
-    if (t && !tags.includes(t) && tags.length < 8) onChange([...tags, t]);
+    const tsk = normTag(raw);
+    if (tsk && !tags.includes(tsk) && tags.length < 8) onChange([...tags, tsk]);
     setText('');
   };
 
   const getItems = (query: string, typed: boolean): Item[] => {
     const q = typed ? normTag(query) : '';
     const items: Item[] = tagSuggestions(s.entries())
-      .filter((t) => !tags.includes(t.name) && (!q || t.name.includes(q)))
+      .filter((tsk) => !tags.includes(tsk.name) && (!q || tsk.name.includes(q)))
       .slice(0, 6)
-      .map((t) => ({ value: t.name, label: `#${t.name}`, hint: `${t.count}×` }));
-    if (q && !tags.includes(q) && !items.some((i) => i.value === q)) items.push({ value: q, label: `Add “#${q}”`, create: true });
+      .map((tsk) => ({ value: tsk.name, label: `#${tsk.name}`, hint: `${tsk.count}×` }));
+    if (q && !tags.includes(q) && !items.some((i) => i.value === q)) items.push({ value: q, label: t('Add “#{q}”', { q }), create: true });
     return items;
   };
 
@@ -297,10 +298,10 @@ export function TagInput({ id, tags, onChange, label = 'Tags', placeholder = 'Ad
         inputRef={ref}
         wrapperClass="tagbox"
         placeholder={tags.length ? '' : placeholder}
-        before={tags.map((t) => (
-          <span class="chip" key={t}>
-            #{t}
-            <button type="button" aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter((x) => x !== t))}>
+        before={tags.map((tsk) => (
+          <span class="chip" key={tsk}>
+            #{tsk}
+            <button type="button" aria-label={t('Remove tag {tsk}', { tsk })} onClick={() => onChange(tags.filter((x) => x !== tsk))}>
               <Icon name="x" size={12} />
             </button>
           </span>

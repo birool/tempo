@@ -1,3 +1,4 @@
+import { getLang, setLang, T, t, tn } from '../i18n';
 import { useMemo, useState } from 'preact/hooks';
 import { acceptActivity, applyImport, exportData, saveActivities, setDayChange } from '../actions';
 import { MAX_IMPORT_BYTES, isEmptyPlan, parseBackup, planImport, type BackupData } from '../core/backup';
@@ -7,7 +8,7 @@ import { newId } from '../core/state';
 import { MAX_DAY_CHANGE, fmtDuration, MIN } from '../core/time';
 import type { Activity, Category, ID } from '../core/types';
 import { useModal } from './dialog';
-import { catColor, plural } from './helpers';
+import { catColor } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { isSkipped, lastBackup, skipSuggestion, useQuiet } from './quiet';
@@ -20,7 +21,7 @@ export function MyDayDialog() {
   return <Dialog key={myDay.n} first={myDay.tab} />;
 }
 
-const CHOICES = [0, 180, 240, 300, 360, 420].map((m) => ({ m, label: m === 0 ? 'Midnight' : clockText(m) }));
+const CHOICES = [0, 180, 240, 300, 360, 420].map((m) => ({ m, label: m === 0 ? T('Midnight') : clockText(m) }));
 
 function Dialog({ first }: { first: 'day' | 'activities' | 'data' }) {
   const [tab, setTab] = useState(first);
@@ -30,13 +31,13 @@ function Dialog({ first }: { first: 'day' | 'activities' | 'data' }) {
     <dialog class="sheet wide myday" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-labelledby="md-title">
       <div class="dlg">
         <header class="dlg-head">
-          <h2 id="md-title">My day, activities and data</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}><Icon name="x" /></button>
+          <h2 id="md-title">{t('My day, activities and data')}</h2>
+          <button type="button" class="icon-btn" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>
         </header>
-        <div class="seg-switch" role="tablist" aria-label="Sections">
-          <button type="button" role="tab" aria-selected={tab === 'day'} class={tab === 'day' ? 'on' : ''} onClick={() => setTab('day')}>When my day starts</button>
-          <button type="button" role="tab" aria-selected={tab === 'activities'} class={tab === 'activities' ? 'on' : ''} onClick={() => setTab('activities')}>Activities</button>
-          <button type="button" role="tab" aria-selected={tab === 'data'} class={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>Backup</button>
+        <div class="seg-switch" role="tablist" aria-label={t('Sections')}>
+          <button type="button" role="tab" aria-selected={tab === 'day'} class={tab === 'day' ? 'on' : ''} onClick={() => setTab('day')}>{t('When my day starts')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'activities'} class={tab === 'activities' ? 'on' : ''} onClick={() => setTab('activities')}>{t('Activities')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'data'} class={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>{t('Backup')}</button>
         </div>
         {tab === 'day' ? <DayTab /> : tab === 'activities' ? <ActivitiesTab /> : <DataTab />}
       </div>
@@ -61,31 +62,31 @@ function DayTab() {
   };
   return (
     <div class="md-body">
-      <p class="sub">Most days change at midnight. If you stay up later, the hours after midnight belong to the evening before, so a night out is not cut in two. Nothing you saved moves: days are only read differently, and you can change this any time.</p>
-      <div class="chips" role="radiogroup" aria-label="Day starts at">
+      <p class="sub">{t('Most days change at midnight. If you stay up later, the hours after midnight belong to the evening before, so a night out is not cut in two. Nothing you saved moves: days are only read differently, and you can change this any time.')}</p>
+      <div class="chips" role="radiogroup" aria-label={t('Day starts at')}>
         {CHOICES.map((c) => (
-          <button key={c.m} type="button" role="radio" aria-checked={current === c.m} class={`chip${current === c.m ? ' on' : ''}`} onClick={() => { setCustom(''); if (c.m !== current) setDayChange(c.m); }}>{c.label}</button>
+          <button key={c.m} type="button" role="radio" aria-checked={current === c.m} class={`chip${current === c.m ? ' on' : ''}`} onClick={() => { setCustom(''); if (c.m !== current) setDayChange(c.m); }}>{t(c.label)}</button>
         ))}
       </div>
       <div class="field inline">
-        <label for="md-custom">Another time</label>
+        <label for="md-custom">{t('Another time')}</label>
         <input id="md-custom" class="ctl mono time-ctl" type="time" value={custom} onInput={(e) => setCustom(e.currentTarget.value)} />
-        <button type="button" class="btn sm" disabled={parse(custom) === null || parse(custom) === current} onClick={() => { const v = parse(custom); if (v !== null) setDayChange(v); }}>Use this</button>
+        <button type="button" class="btn sm" disabled={parse(custom) === null || parse(custom) === current} onClick={() => { const v = parse(custom); if (v !== null) setDayChange(v); }}>{t('Use this')}</button>
       </div>
-      <p class="sub small">Right now your day starts at <strong>{current ? clockText(current) : 'midnight'}</strong>. The timeline, totals, gaps and plan all follow it.</p>
+      <p class="sub small">{t('Right now your day starts at')} <strong>{current ? clockText(current) : t('midnight')}</strong>{t('. The timeline, totals, gaps and plan all follow it.')}</p>
       {offer ? (
         <div class="md-offer" role="note">
           <Icon name="sparkle" size={16} />
           <div>
-            <strong>Suggested: start your day at {clockText(offer.minutes)}</strong>
-            <p class="sub small">Over {plural(offer.days, 'day')} you were usually quiet between about {clockText(offer.quietFrom)} and {clockText(offer.quietTo)}. A day starting at {clockText(offer.minutes)} keeps each evening and the night after it together.</p>
-            <button type="button" class="btn sm primary" onClick={() => setDayChange(offer.minutes)}>Use {clockText(offer.minutes)}</button>
+            <strong>{t('Suggested: start your day at {clockText}', { clockText: clockText(offer.minutes) })}</strong>
+            <p class="sub small">{tn(offer.days, 'Over {n} day you were usually quiet between about {clockText} and {clockText2}. A day starting at {clockText3} keeps each evening and the night after it together.', 'Over {n} days you were usually quiet between about {clockText} and {clockText2}. A day starting at {clockText3} keeps each evening and the night after it together.', { clockText: clockText(offer.quietFrom), clockText2: clockText(offer.quietTo), clockText3: clockText(offer.minutes) })}</p>
+            <button type="button" class="btn sm primary" onClick={() => setDayChange(offer.minutes)}>{t('Use {clockText}', { clockText: clockText(offer.minutes) })}</button>
           </div>
         </div>
       ) : suggestion ? (
-        <p class="sub small">Your tracked days suggest this is already a good setting.</p>
+        <p class="sub small">{t('Your tracked days suggest this is already a good setting.')}</p>
       ) : (
-        <p class="sub small">After a few days of tracking, Tempo can suggest a time from your own pattern.</p>
+        <p class="sub small">{t('After a few days of tracking, Tempo can suggest a time from your own pattern.')}</p>
       )}
     </div>
   );
@@ -111,25 +112,25 @@ function ActivitiesTab() {
 
   return (
     <div class="md-body">
-      <p class="sub">Name the things you do often. Tempo then recognises other spellings (without caring about case or accents), fills in the category, and knows how long they usually take. Rest, like sleep, is shown but kept out of “where my day went”.</p>
+      <p class="sub">{t('Name the things you do often. Tempo then recognises other spellings (without caring about case or accents), fills in the category, and knows how long they usually take. Rest, like sleep, is shown but kept out of “where my day went”.')}</p>
 
       {suggestions.length > 0 && (
-        <section aria-label="Suggested from your history">
-          <h3 class="eyebrow">Found in your history</h3>
+        <section aria-label={t('Suggested from your history')}>
+          <h3 class="eyebrow">{t('Found in your history')}</h3>
           <ul class="act-sugg">
             {suggestions.map((x) => <Suggestion key={x.key} x={x} cats={cats} />)}
           </ul>
         </section>
       )}
 
-      <section aria-label="Your activities">
+      <section aria-label={t('Your activities')}>
         <div class="act-head">
-          <h3 class="eyebrow">Your activities</h3>
-          <button type="button" class="btn sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> New activity</button>
+          <h3 class="eyebrow">{t('Your activities')}</h3>
+          <button type="button" class="btn sm" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {t('New activity')}</button>
         </div>
         {adding && <Editor cats={cats} onDone={() => setAdding(false)} />}
         {all.length === 0 && !adding ? (
-          <p class="sub small">Nothing here yet. Accept a suggestion above, or add one yourself.{counts.rest ? ` Sleep is already recognised on its own (${plural(counts.rest, 'entry', 'entries')}).` : ''}</p>
+          <p class="sub small">{(t('Nothing here yet. Accept a suggestion above, or add one yourself.') + (counts.rest ? ' ' + tn(counts.rest, 'Sleep is already recognised on its own ({n} entry).', 'Sleep is already recognised on its own ({n} entries).') : ''))}</p>
         ) : (
           <ul class="act-list">
             {all.map(({ c, a }) => <Row key={a.id} c={c} a={a} cats={cats} />)}
@@ -149,24 +150,24 @@ function Suggestion({ x, cats }: { x: ActivitySuggestion; cats: Category[] }) {
   return (
     <li class="act-card">
       <div class="act-top">
-        <input class="ctl act-name" aria-label="Activity name" value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} />
-        <select class="ctl select-ctl" aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>
+        <input class="ctl act-name" aria-label={t('Activity name')} value={name} maxLength={60} onInput={(e) => setName(e.currentTarget.value)} />
+        <select class="ctl select-ctl" aria-label={t('Category')} value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
       <p class="sub small">
-        {plural(x.count, 'entry', 'entries')} · {fmtDuration(x.totalMs)}{x.typicalMin ? ` · usually ${fmtDuration(x.typicalMin * MIN)}` : ''}{x.rest ? ' · rest' : ''}
-        {spellings > 1 && <> · written {plural(spellings, 'way', 'ways')}: {[x.name, ...x.aliases].slice(0, 4).join(', ')}{spellings > 4 ? '…' : ''}</>}
+        {tn(x.count, '{n} entry', '{n} entries')} · {fmtDuration(x.totalMs)}{x.typicalMin ? ' · ' + t('usually {time}', { time: fmtDuration(x.typicalMin * MIN) }) : ''}{x.rest ? ' · ' + t('rest') : ''}
+        {spellings > 1 && <> {tn(spellings, '· written {n} way: {join}{v}', '· written {n} ways: {join}{v}', { join: [x.name, ...x.aliases].slice(0, 4).join(', '), v: spellings > 4 ? '…' : '' })}</>}
       </p>
       {x.uncategorised.length > 0 && (
-        <label class="check-inline"><input type="checkbox" checked={fill} onChange={(e) => setFill(e.currentTarget.checked)} /> <span>Fill in the category on {plural(x.uncategorised.length, 'past entry', 'past entries')} that {x.uncategorised.length === 1 ? 'has' : 'have'} none</span></label>
+        <label class="check-inline"><input type="checkbox" checked={fill} onChange={(e) => setFill(e.currentTarget.checked)} /> <span>{tn(x.uncategorised.length, 'Fill in the category on {n} past entry that has none', 'Fill in the category on {n} past entries that have none')}</span></label>
       )}
       {x.respelled.length > 0 && (
-        <label class="check-inline"><input type="checkbox" checked={respell} onChange={(e) => setRespell(e.currentTarget.checked)} /> <span>Also use “{name || x.name}” as the title on {plural(x.respelled.length, 'past entry', 'past entries')}</span></label>
+        <label class="check-inline"><input type="checkbox" checked={respell} onChange={(e) => setRespell(e.currentTarget.checked)} /> <span>{tn(x.respelled.length, 'Also use “{v}” as the title on {n} past entry', 'Also use “{v}” as the title on {n} past entries', { v: name || x.name })}</span></label>
       )}
       <div class="act-actions">
-        <button type="button" class="btn sm primary" disabled={!categoryId || !name.trim()} onClick={() => acceptActivity(x, { categoryId, name, fillEmpty: fill, respell })}>Add to library</button>
-        <button type="button" class="btn sm ghost" onClick={() => skipSuggestion(x.key)}>Not now</button>
+        <button type="button" class="btn sm primary" disabled={!categoryId || !name.trim()} onClick={() => acceptActivity(x, { categoryId, name, fillEmpty: fill, respell })}>{t('Add to library')}</button>
+        <button type="button" class="btn sm ghost" onClick={() => skipSuggestion(x.key)}>{t('Not now')}</button>
       </div>
     </li>
   );
@@ -177,9 +178,9 @@ function Row({ c, a, cats }: { c: Category; a: Activity; cats: Category[] }) {
   if (open) return <li class="act-card"><Editor cats={cats} initial={{ c, a }} onDone={() => setOpen(false)} /></li>;
   return (
     <li class="act-row">
-      <button type="button" class="link-row" onClick={() => setOpen(true)} aria-label={`Edit ${a.name}`}>
-        <span class="lr-name"><i class="swatch" style={{ background: catColor(c) }} />{a.name}{a.rest && <span class="badge-mini">rest</span>}</span>
-        <span class="sub small">{c.name}{a.typicalMin ? ` · ${fmtDuration(a.typicalMin * MIN)}` : ''}{a.aliases.length ? ` · ${plural(a.aliases.length, 'other spelling', 'other spellings')}` : ''}</span>
+      <button type="button" class="link-row" onClick={() => setOpen(true)} aria-label={t('Edit {name}', { name: a.name })}>
+        <span class="lr-name"><i class="swatch" style={{ background: catColor(c) }} />{a.name}{a.rest && <span class="badge-mini">{t('rest')}</span>}</span>
+        <span class="sub small">{c.name}{a.typicalMin ? ` · ${fmtDuration(a.typicalMin * MIN)}` : ''}{a.aliases.length ? ' · ' + tn(a.aliases.length, '{n} other spelling', '{n} other spellings') : ''}</span>
       </button>
     </li>
   );
@@ -195,7 +196,7 @@ function Editor({ cats, initial, onDone }: { cats: Category[]; initial?: { c: Ca
   const clash = useMemo(() => {
     const f = fold(name);
     if (!f) return null;
-    for (const c of s.categories()) for (const x of c.activities ?? []) if (x.id !== initial?.a.id && [x.name, ...x.aliases].some((t) => fold(t) === f)) return x.name;
+    for (const c of s.categories()) for (const x of c.activities ?? []) if (x.id !== initial?.a.id && [x.name, ...x.aliases].some((tsk) => fold(tsk) === f)) return x.name;
     return null;
   }, [name, s.getVersion()]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -227,25 +228,25 @@ function Editor({ cats, initial, onDone }: { cats: Category[]; initial?: { c: Ca
   return (
     <div class="act-editor">
       <div class="act-top">
-        <input class="ctl act-name" aria-label="Activity name" placeholder="Name, e.g. Namaz" value={name} maxLength={60} autoFocus onInput={(e) => setName(e.currentTarget.value)} />
-        <select class="ctl select-ctl" aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>
+        <input class="ctl act-name" aria-label={t('Activity name')} placeholder={t('Name, e.g. Namaz')} value={name} maxLength={60} autoFocus onInput={(e) => setName(e.currentTarget.value)} />
+        <select class="ctl select-ctl" aria-label={t('Category')} value={categoryId} onChange={(e) => setCategoryId(e.currentTarget.value)}>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
       <div class="field">
-        <label for="act-alias">Other ways you write it</label>
-        <input id="act-alias" class="ctl" placeholder="namz, ikindi namazı" value={aliases} onInput={(e) => setAliases(e.currentTarget.value)} />
+        <label for="act-alias">{t('Other ways you write it')}</label>
+        <input id="act-alias" class="ctl" placeholder={t('namz, ikindi namazı')} value={aliases} onInput={(e) => setAliases(e.currentTarget.value)} />
       </div>
       <div class="field inline">
-        <label for="act-typ">Usually takes (minutes)</label>
+        <label for="act-typ">{t('Usually takes (minutes)')}</label>
         <input id="act-typ" class="ctl mono num-ctl" inputMode="numeric" value={typical} onInput={(e) => setTyp(e.currentTarget.value.replace(/\D/g, '').slice(0, 4))} />
       </div>
-      <label class="check-inline"><input type="checkbox" checked={rest} onChange={(e) => setRest(e.currentTarget.checked)} /> <span>This is rest (sleep, a nap): keep it out of “where my day went”</span></label>
-      {clash && <p class="warn-text"><Icon name="alert" size={12} /> “{clash}” already uses this name or spelling.</p>}
+      <label class="check-inline"><input type="checkbox" checked={rest} onChange={(e) => setRest(e.currentTarget.checked)} /> <span>{t('This is rest (sleep, a nap): keep it out of “where my day went”')}</span></label>
+      {clash && <p class="warn-text"><Icon name="alert" size={12} /> {t('“{clash}” already uses this name or spelling.', { clash })}</p>}
       <div class="act-actions">
-        <button type="button" class="btn sm primary" disabled={!name.trim() || !categoryId || !!clash} onClick={save}>{initial ? 'Save' : 'Add'}</button>
-        <button type="button" class="btn sm ghost" onClick={onDone}>Cancel</button>
-        {initial && <button type="button" class="btn sm ghost danger" onClick={remove}>Remove</button>}
+        <button type="button" class="btn sm primary" disabled={!name.trim() || !categoryId || !!clash} onClick={save}>{initial ? t('Save') : t('Add')}</button>
+        <button type="button" class="btn sm ghost" onClick={onDone}>{t('Cancel')}</button>
+        {initial && <button type="button" class="btn sm ghost danger" onClick={remove}>{t('Remove')}</button>}
       </div>
     </div>
   );
@@ -255,9 +256,9 @@ function Editor({ cats, initial, onDone }: { cats: Category[]; initial?: { c: Ca
 
 /* ---------- backup and restore ---------- */
 
-const ago = (t: number, now: number): string => {
-  const days = Math.floor((now - t) / 86_400_000);
-  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+const ago = (tsk: number, now: number): string => {
+  const days = Math.floor((now - tsk) / 86_400_000);
+  return days <= 0 ? t('today') : days === 1 ? t('yesterday') : t('{n} days ago', { n: days });
 };
 
 function DataTab() {
@@ -274,33 +275,41 @@ function DataTab() {
     setError('');
     setLoaded(null);
     if (!file) return;
-    if (file.size > MAX_IMPORT_BYTES) { setError('That file is larger than 25 MB, which is more than a Tempo backup should be.'); return; }
+    if (file.size > MAX_IMPORT_BYTES) { setError(t('That file is larger than 25 MB, which is more than a Tempo backup should be.')); return; }
     let text = '';
-    try { text = await file.text(); } catch { setError('The file couldn’t be read.'); return; }
+    try { text = await file.text(); } catch { setError(t('The file couldn’t be read.')); return; }
     const r = parseBackup(text, Date.now(), newId);
     if (!r.ok) setError(r.reason);
     else setLoaded({ name: file.name, data: r.data });
   };
-  const kindText = loaded?.data.kind === 'tempo-json' ? 'Tempo backup' : loaded?.data.kind === 'tempo-csv' ? 'Tempo spreadsheet' : 'table export';
-  const range = plan?.range ? `${fmtDayLong(plan.range.from)} to ${fmtDayLong(plan.range.to)}` : '';
+  const kindText = loaded?.data.kind === 'tempo-json' ? t('Tempo backup') : loaded?.data.kind === 'tempo-csv' ? t('Tempo spreadsheet') : t('table export');
+  const range = plan?.range ? t('{from} to {to}', { from: fmtDayLong(plan.range.from), to: fmtDayLong(plan.range.to) }) : '';
 
   return (
     <div class="md-body">
-      <section aria-label="Save a copy">
-        <h3 class="eyebrow">Save a copy</h3>
-        <p class="sub">A backup holds everything: entries, categories and activities, plans, projects and goals. Keep it somewhere safe; you can restore it here at any time.</p>
-        <div class="act-actions">
-          <button type="button" class="btn primary" onClick={() => void exportData('json')}><Icon name="download" size={14} /> Save a backup</button>
-          <button type="button" class="btn" onClick={() => void exportData('csv')}><Icon name="download" size={14} /> Save a spreadsheet</button>
+      <section aria-label={t('Language')}>
+        <h3 class="eyebrow">{t('Language')}</h3>
+        <div class="chips" role="radiogroup" aria-label={t('Language')}>
+          {(['en', 'tr'] as const).map((l) => (
+            <button key={l} type="button" role="radio" aria-checked={getLang() === l} class={`chip${getLang() === l ? ' on' : ''}`} onClick={() => setLang(l)}>{l === 'en' ? 'English' : 'Türkçe'}</button>
+          ))}
         </div>
-        <p class="sub small">{last ? `Last backup from this device: ${ago(last, now)}.` : 'No backup has been saved from this device yet.'} The spreadsheet lists entries only, for Excel or Sheets.</p>
+      </section>
+      <section aria-label={t('Save a copy')}>
+        <h3 class="eyebrow">{t('Save a copy')}</h3>
+        <p class="sub">{t('A backup holds everything: entries, categories and activities, plans, projects and goals. Keep it somewhere safe; you can restore it here at any time.')}</p>
+        <div class="act-actions">
+          <button type="button" class="btn primary" onClick={() => void exportData('json')}><Icon name="download" size={14} /> {t('Save a backup')}</button>
+          <button type="button" class="btn" onClick={() => void exportData('csv')}><Icon name="download" size={14} /> {t('Save a spreadsheet')}</button>
+        </div>
+        <p class="sub small">{((last ? t('Last backup from this device: {when}.', { when: ago(last, now) }) : t('No backup has been saved from this device yet.')) + ' ' + t('The spreadsheet lists entries only, for Excel or Sheets.'))}</p>
       </section>
 
-      <section aria-label="Bring data in">
-        <h3 class="eyebrow">Bring data in</h3>
-        <p class="sub">Choose a Tempo backup (.json) or spreadsheet (.csv). Nothing is replaced: Tempo adds what is missing, skips what you already have or deleted, and shows you what will happen first.</p>
+      <section aria-label={t('Bring data in')}>
+        <h3 class="eyebrow">{t('Bring data in')}</h3>
+        <p class="sub">{t('Choose a Tempo backup (.json) or spreadsheet (.csv). Nothing is replaced: Tempo adds what is missing, skips what you already have or deleted, and shows you what will happen first.')}</p>
         <label class="btn file-btn">
-          <Icon name="upload" size={14} /> Choose a file
+          <Icon name="upload" size={14} /> {t('Choose a file')}
           <input type="file" accept=".json,.csv,application/json,text/csv,text/plain" onChange={(e) => { void pick(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
         </label>
         {error && <p class="warn-text" role="alert"><Icon name="alert" size={12} /> {error}</p>}
@@ -309,24 +318,24 @@ function DataTab() {
             <strong>{loaded.name}</strong>
             <p class="sub small">{kindText}{loaded.data.exportedAt ? `, saved ${loaded.data.exportedAt.slice(0, 10)}` : ''}</p>
             <ul class="plan-list">
-              <li><b>{plan.addEntries.length}</b> {plan.addEntries.length === 1 ? 'entry' : 'entries'} will be added{range ? ` (${range})` : ''}</li>
-              {plan.updateEntries.length > 0 && <li><b>{plan.updateEntries.length}</b> of yours will be replaced by newer versions from the file</li>}
-              {plan.addCategories.length > 0 && <li><b>{plan.addCategories.length}</b> new {plan.addCategories.length === 1 ? 'category' : 'categories'}: {plan.addCategories.map((c) => c.name).slice(0, 4).join(', ')}{plan.addCategories.length > 4 ? '…' : ''}</li>}
-              {(plan.addTasks.length + plan.addProjects.length + plan.addGoals.length) > 0 && <li>{plan.addTasks.length} tasks, {plan.addProjects.length} projects and {plan.addGoals.length} goals will be added</li>}
-              {plan.same + plan.duplicates > 0 && <li class="muted">{plan.same + plan.duplicates} already here, skipped</li>}
-              {plan.keptYours > 0 && <li class="muted">{plan.keptYours} differ from yours; yours are kept</li>}
-              {plan.deletedByYou > 0 && <li class="muted">{plan.deletedByYou} you deleted earlier stay deleted</li>}
-              {plan.skipped > 0 && <li class="muted">{plan.skipped} rows couldn’t be read and were left out</li>}
-              {plan.overlaps > 0 && <li class="warn-text"><Icon name="alert" size={12} /> {plan.overlaps} of the new entries overlap time you already have. You can fix them on the timeline afterwards.</li>}
+              <li><b>{plan.addEntries.length}</b> {(range ? tn(plan.addEntries.length, 'entry will be added ({range})', 'entries will be added ({range})', { range }) : tn(plan.addEntries.length, 'entry will be added', 'entries will be added'))}</li>
+              {plan.updateEntries.length > 0 && <li><b>{plan.updateEntries.length}</b> {t('of yours will be replaced by newer versions from the file')}</li>}
+              {plan.addCategories.length > 0 && <li><b>{plan.addCategories.length}</b> {tn(plan.addCategories.length, 'new category: {join}{v2}', 'new categories: {join}{v2}', { join: plan.addCategories.map((c) => c.name).slice(0, 4).join(', '), v2: plan.addCategories.length > 4 ? '…' : '' })}</li>}
+              {(plan.addTasks.length + plan.addProjects.length + plan.addGoals.length) > 0 && <li>{t('{length} tasks, {length2} projects and {length3} goals will be added', { length: plan.addTasks.length, length2: plan.addProjects.length, length3: plan.addGoals.length })}</li>}
+              {plan.same + plan.duplicates > 0 && <li class="muted">{t('{n} already here, skipped', { n: plan.same + plan.duplicates })}</li>}
+              {plan.keptYours > 0 && <li class="muted">{t('{keptYours} differ from yours; yours are kept', { keptYours: plan.keptYours })}</li>}
+              {plan.deletedByYou > 0 && <li class="muted">{t('{deletedByYou} you deleted earlier stay deleted', { deletedByYou: plan.deletedByYou })}</li>}
+              {plan.skipped > 0 && <li class="muted">{t('{skipped} rows couldn’t be read and were left out', { skipped: plan.skipped })}</li>}
+              {plan.overlaps > 0 && <li class="warn-text"><Icon name="alert" size={12} /> {t('{overlaps} of the new entries overlap time you already have. You can fix them on the timeline afterwards.', { overlaps: plan.overlaps })}</li>}
             </ul>
-            <label class="check-inline"><input type="checkbox" checked={updateNewer} onChange={(e) => setUpdateNewer(e.currentTarget.checked)} /> <span>Where the file has a newer version of an entry I already have, use the file’s</span></label>
+            <label class="check-inline"><input type="checkbox" checked={updateNewer} onChange={(e) => setUpdateNewer(e.currentTarget.checked)} /> <span>{t('Where the file has a newer version of an entry I already have, use the file’s')}</span></label>
             <div class="act-actions">
-              <button type="button" class="btn primary" disabled={isEmptyPlan(plan)} onClick={() => { applyImport(plan); setLoaded(null); ui.set({ myDay: null }); }}>{isEmptyPlan(plan) ? 'Nothing to import' : 'Import'}</button>
-              <button type="button" class="btn ghost" onClick={() => setLoaded(null)}>Cancel</button>
+              <button type="button" class="btn primary" disabled={isEmptyPlan(plan)} onClick={() => { applyImport(plan); setLoaded(null); ui.set({ myDay: null }); }}>{isEmptyPlan(plan) ? t('Nothing to import') : t('Import')}</button>
+              <button type="button" class="btn ghost" onClick={() => setLoaded(null)}>{t('Cancel')}</button>
             </div>
           </div>
         )}
-        <p class="sub small">Settings on this device, like when your day starts, are not part of an import.</p>
+        <p class="sub small">{t('Settings on this device, like when your day starts, are not part of an import.')}</p>
       </section>
     </div>
   );

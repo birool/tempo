@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 // src/core/tasks.ts
 import type { Category, ChecklistItem, Entry, ID, Project, Repeat, Task, TaskPriority } from './types';
 import { DAY, HOUR, MIN, activeMs, addDays, dayChange, dayStartOn, fmtDuration, startOfDay } from './time';
@@ -34,24 +35,24 @@ export const tomorrowKey = (now: number): string => addDaysKey(todayKey(now), 1)
 
 /** "Today", "Tomorrow", "Yesterday", a weekday within the next week, otherwise "Mon, Dec 7". */
 export function fmtPlanDay(key: string | null, now: number): string {
-  if (!key) return 'Inbox';
+  if (!key) return t('Inbox');
   const diff = Math.round((fromDayKey(key) - startOfDay(now)) / DAY);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Tomorrow';
-  if (diff === -1) return 'Yesterday';
+  if (diff === 0) return t('Today');
+  if (diff === 1) return t('Tomorrow');
+  if (diff === -1) return t('Yesterday');
   const d = new Date(fromDayKey(key));
-  if (diff > 1 && diff < 7) return d.toLocaleDateString([], { weekday: 'long' });
+  if (diff > 1 && diff < 7) return d.toLocaleDateString(locale(), { weekday: 'long' });
   const sameYear = d.getFullYear() === new Date(now).getFullYear();
-  return d.toLocaleDateString([], sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale(), sameYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export const PRIORITY_LABEL: Record<TaskPriority, string> = { 0: 'No priority', 1: 'Important', 2: 'Urgent' };
+export const PRIORITY_LABEL: Record<TaskPriority, string> = { get 0() { return t('No priority'); }, get 1() { return t('Important'); }, get 2() { return t('Urgent'); } };
 
 export const REPEAT_LABEL: Record<Repeat, string> = {
-  daily: 'Every day',
-  weekdays: 'Every weekday',
-  weekly: 'Every week',
-  monthly: 'Every month',
+  get daily() { return t('Every day'); },
+  get weekdays() { return t('Every weekday'); },
+  get weekly() { return t('Every week'); },
+  get monthly() { return t('Every month'); },
 };
 
 export const fmtEstimate = (min: number): string => fmtDuration(min * MIN);
@@ -93,18 +94,18 @@ export function makeTask(id: ID, draft: TaskDraft, order: number, now: number): 
 }
 
 /** Trim, clamp and drop anything the editor could have left half-finished. */
-export function cleanTask(t: Task): Task {
-  const estimate = t.estimate && t.estimate > 0 ? Math.min(12 * 60, Math.round(t.estimate)) : null;
-  const subtasks: ChecklistItem[] = t.subtasks
+export function cleanTask(tsk: Task): Task {
+  const estimate = tsk.estimate && tsk.estimate > 0 ? Math.min(12 * 60, Math.round(tsk.estimate)) : null;
+  const subtasks: ChecklistItem[] = tsk.subtasks
     .map((s) => ({ ...s, text: s.text.trim().slice(0, 120) }))
     .filter((s) => s.text);
-  const { repeat, at, projectId, ...rest } = t;
+  const { repeat, at, projectId, ...rest } = tsk;
   return {
     ...rest,
-    title: t.title.trim().replace(/\s+/g, ' ').slice(0, 160),
-    notes: t.notes.slice(0, 4000),
-    tags: [...new Set(t.tags.map((x) => x.trim().toLowerCase()).filter(Boolean))],
-    day: isDayKey(t.day) ? t.day : null,
+    title: tsk.title.trim().replace(/\s+/g, ' ').slice(0, 160),
+    notes: tsk.notes.slice(0, 4000),
+    tags: [...new Set(tsk.tags.map((x) => x.trim().toLowerCase()).filter(Boolean))],
+    day: isDayKey(tsk.day) ? tsk.day : null,
     estimate,
     subtasks,
     ...(repeat ? { repeat } : {}),
@@ -122,18 +123,18 @@ const clock = (h: number, m: number): string => `${pad(h)}:${pad(m)}`;
 /** "15:30" as the person's clock shows it: "3:30 PM" or "15:30". */
 export function fmtClock(hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
-  return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(2000, 0, 1, h, m).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** When a timed task starts and (by its estimate, or half an hour) ends. Null for a task with no day or time. */
-export function taskWindow(t: Task): { start: number; end: number } | null {
-  if (!t.day || !isClock(t.at)) return null;
-  const [h, m] = t.at.split(':').map(Number);
-  const [y, mo, d] = t.day.split('-').map(Number);
+export function taskWindow(tsk: Task): { start: number; end: number } | null {
+  if (!tsk.day || !isClock(tsk.at)) return null;
+  const [h, m] = tsk.at.split(':').map(Number);
+  const [y, mo, d] = tsk.day.split('-').map(Number);
   // A time earlier than the day change (01:30 on a day that starts at 05:00) belongs to the end of that day.
   const late = h * 60 + m < dayChange() ? 1 : 0;
   const start = new Date(y, mo - 1, d + late, h, m).getTime();
-  return { start, end: start + (t.estimate ?? 30) * MIN };
+  return { start, end: start + (tsk.estimate ?? 30) * MIN };
 }
 
 /* ---------- natural entry: "call dentist tomorrow 30m !high #health" ---------- */
@@ -181,12 +182,12 @@ function daysUntil(from: number, weekday: number, allowToday: boolean): number {
 
 /** Minutes from a typed estimate: "45", "45m", "1.5h", "1h30m". Null when there is nothing sensible to read. */
 export function parseMinutes(text: string): number | null {
-  const t = text.trim();
-  if (!t) return null;
+  const tsk = text.trim();
+  if (!tsk) return null;
   let ms: number | null = null;
-  if (/^\d+$/.test(t)) ms = Number(t) * MIN;
+  if (/^\d+$/.test(tsk)) ms = Number(tsk) * MIN;
   else {
-    const m = DURATION_RE.exec(t);
+    const m = DURATION_RE.exec(tsk);
     if (m) ms = Number(m[1].replace(',', '.')) * (m[2].toLowerCase().startsWith('h') ? HOUR : MIN) + (m[3] ? Number(m[3]) * MIN : 0);
   }
   return ms !== null && ms >= MIN && ms <= 12 * HOUR ? Math.round(ms / MIN) : null;
@@ -198,8 +199,8 @@ export function parseTask(input: string, categories: Category[], now: number, de
   const today = startOfDay(now);
 
   const tags: string[] = [];
-  rest = rest.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_m, sp: string, t: string) => {
-    tags.push(t.toLowerCase());
+  rest = rest.replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_m, sp: string, tsk: string) => {
+    tags.push(tsk.toLowerCase());
     return sp;
   });
 
@@ -349,11 +350,11 @@ export function parseTask(input: string, categories: Category[], now: number, de
   if (estimate) understood.push(fmtEstimate(estimate));
   if (priority) understood.push(PRIORITY_LABEL[priority]);
   if (cat) understood.push(cat.name);
-  if (tags.length) understood.push(tags.map((t) => `#${t}`).join(' '));
+  if (tags.length) understood.push(tags.map((tsk) => `#${tsk}`).join(' '));
   if (repeat) understood.push(REPEAT_LABEL[repeat].toLowerCase());
   const proj = project as Project | null;
   if (proj) understood.push(`+${proj.name}`);
-  else if (newProject) understood.push(`New project “${newProject}”`);
+  else if (newProject) understood.push(t('New project “{name}”', { name: newProject }));
   return { title, categoryId: cat ? cat.id : null, tags, day, dayGiven, estimate, priority, ...(repeat ? { repeat } : {}), ...(at ? { at } : {}), projectId: proj ? proj.id : null, ...(newProject ? { newProject } : {}), understood };
 }
 
@@ -365,24 +366,24 @@ export const byOrder = (a: Task, b: Task): number => a.order - b.order || a.crea
 export const byPlan = (a: Task, b: Task): number =>
   (a.at ? 0 : 1) - (b.at ? 0 : 1) || (a.at && b.at ? a.at.localeCompare(b.at) : 0) || byOrder(a, b);
 
-const live = (tasks: Task[]): Task[] => tasks.filter((t) => !t.deleted);
+const live = (tasks: Task[]): Task[] => tasks.filter((tsk) => !tsk.deleted);
 
 /** One day's tasks: open ones in the planned order, finished ones after them in the order they were finished. */
 export function tasksOn(tasks: Task[], key: string | null): { open: Task[]; done: Task[] } {
-  const here = live(tasks).filter((t) => t.day === key);
+  const here = live(tasks).filter((tsk) => tsk.day === key);
   return {
-    open: here.filter((t) => !t.done).sort(byPlan),
-    done: here.filter((t) => t.done).sort((a, b) => (a.doneAt ?? 0) - (b.doneAt ?? 0)),
+    open: here.filter((tsk) => !tsk.done).sort(byPlan),
+    done: here.filter((tsk) => tsk.done).sort((a, b) => (a.doneAt ?? 0) - (b.doneAt ?? 0)),
   };
 }
 
 /** Open tasks that were never scheduled. */
-export const inboxTasks = (tasks: Task[]): Task[] => live(tasks).filter((t) => t.day === null && !t.done).sort(byOrder);
+export const inboxTasks = (tasks: Task[]): Task[] => live(tasks).filter((tsk) => tsk.day === null && !tsk.done).sort(byOrder);
 
 /** Open tasks planned for a day that has already passed. */
 export function overdueTasks(tasks: Task[], today: string): Task[] {
   return live(tasks)
-    .filter((t) => !t.done && t.day !== null && t.day < today)
+    .filter((tsk) => !tsk.done && tsk.day !== null && tsk.day < today)
     .sort((a, b) => (a.day as string).localeCompare(b.day as string) || byOrder(a, b));
 }
 
@@ -404,10 +405,10 @@ export interface DayLoad {
 }
 
 export function dayLoad(tasks: Task[], key: string, capacityMin: number): DayLoad {
-  const here = live(tasks).filter((t) => t.day === key);
-  const sum = (list: Task[]) => list.reduce((n, t) => n + (t.estimate ?? 0), 0);
-  const done = here.filter((t) => t.done);
-  const open = here.filter((t) => !t.done);
+  const here = live(tasks).filter((tsk) => tsk.day === key);
+  const sum = (list: Task[]) => list.reduce((n, tsk) => n + (tsk.estimate ?? 0), 0);
+  const done = here.filter((tsk) => tsk.done);
+  const open = here.filter((tsk) => !tsk.done);
   const planned = sum(here);
   const capacity = Math.max(1, capacityMin);
   return {
@@ -416,7 +417,7 @@ export function dayLoad(tasks: Task[], key: string, capacityMin: number): DayLoa
     planned,
     doneMin: sum(done),
     openMin: sum(open),
-    unestimated: open.filter((t) => !t.estimate).length,
+    unestimated: open.filter((tsk) => !tsk.estimate).length,
     capacity,
     fraction: planned / capacity,
     over: planned > capacity,
@@ -475,13 +476,13 @@ export function nextRepeatDay(day: string | null, repeat: Repeat, today: string)
 }
 
 /** The fresh copy of a repeating task that appears when it is finished. */
-export function nextInstance(t: Task, id: ID, today: string, order: number, now: number): Task | null {
-  if (!t.repeat) return null;
+export function nextInstance(tsk: Task, id: ID, today: string, order: number, now: number): Task | null {
+  if (!tsk.repeat) return null;
   return {
-    ...t,
+    ...tsk,
     id,
-    day: nextRepeatDay(t.day, t.repeat, today),
-    subtasks: t.subtasks.map((s) => ({ ...s, done: false })),
+    day: nextRepeatDay(tsk.day, tsk.repeat, today),
+    subtasks: tsk.subtasks.map((s) => ({ ...s, done: false })),
     order,
     done: false,
     doneAt: undefined,
@@ -495,28 +496,28 @@ export function nextInstance(t: Task, id: ID, today: string, order: number, now:
 /* ---------- ordering ---------- */
 
 /** The order value that puts a new task last in its list. */
-export const nextOrder = (list: Task[]): number => list.reduce((n, t) => Math.max(n, t.order), 0) + 1;
+export const nextOrder = (list: Task[]): number => list.reduce((n, tsk) => Math.max(n, tsk.order), 0) + 1;
 
 /**
  * Move `id` to `toIndex` within `list` (already in display order) and renumber. Only tasks whose order changed are
  * returned, so a move writes as little as possible.
  */
 export function reorder(list: Task[], id: ID, toIndex: number): Task[] {
-  const from = list.findIndex((t) => t.id === id);
+  const from = list.findIndex((tsk) => tsk.id === id);
   if (from < 0) return [];
   const next = list.slice();
   const [moved] = next.splice(from, 1);
   next.splice(Math.max(0, Math.min(next.length, toIndex)), 0, moved);
   const out: Task[] = [];
-  next.forEach((t, i) => {
-    if (t.order !== i + 1) out.push({ ...t, order: i + 1 });
+  next.forEach((tsk, i) => {
+    if (tsk.order !== i + 1) out.push({ ...tsk, order: i + 1 });
   });
   return out;
 }
 
-export const subtaskProgress = (t: Task): { done: number; total: number } => ({
-  done: t.subtasks.filter((s) => s.done).length,
-  total: t.subtasks.length,
+export const subtaskProgress = (tsk: Task): { done: number; total: number } => ({
+  done: tsk.subtasks.filter((s) => s.done).length,
+  total: tsk.subtasks.length,
 });
 
 /* ---------- learning from what you did before ---------- */
@@ -529,23 +530,23 @@ export interface TaskHint {
   runs: number;
 }
 
-const normTitle = (t: string): string => t.trim().toLowerCase().replace(/\s+/g, ' ');
+const normTitle = (tsk: string): string => tsk.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** What earlier tasks with the same name suggest: how long it takes and where it belongs. */
 export function taskHint(title: string, tasks: Task[], spent: Map<ID, number>): TaskHint | null {
   const key = normTitle(title);
   if (key.length < 3) return null;
-  const past = live(tasks).filter((t) => normTitle(t.title) === key).sort((a, b) => b.updatedAt - a.updatedAt);
+  const past = live(tasks).filter((tsk) => normTitle(tsk.title) === key).sort((a, b) => b.updatedAt - a.updatedAt);
   if (!past.length) return null;
   const tracked = past
-    .filter((t) => t.done)
-    .map((t) => Math.round((spent.get(t.id) ?? 0) / MIN))
+    .filter((tsk) => tsk.done)
+    .map((tsk) => Math.round((spent.get(tsk.id) ?? 0) / MIN))
     .filter((m) => m >= 5)
     .sort((a, b) => a - b);
   let estimate: number | null = null;
   if (tracked.length) estimate = Math.max(5, Math.round(tracked[Math.floor(tracked.length / 2)] / 5) * 5);
-  else estimate = past.find((t) => t.estimate)?.estimate ?? null;
-  const categoryId = past.find((t) => t.categoryId)?.categoryId ?? null;
+  else estimate = past.find((tsk) => tsk.estimate)?.estimate ?? null;
+  const categoryId = past.find((tsk) => tsk.categoryId)?.categoryId ?? null;
   if (estimate === null && categoryId === null) return null;
   return { estimate, categoryId, runs: past.length };
 }

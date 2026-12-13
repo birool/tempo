@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Category, Entry } from './types';
 import { restChecker, usualFromLibrary } from './activities';
 import { HOUR, MIN, endOf, isPaused, startOfDay } from './time';
@@ -59,16 +60,16 @@ export function detectForgotten(entries: Entry[], running: Entry | undefined, no
   if (!reason) return null;
 
   const cands: EndOption[] = [];
-  if (reason === 'paused' && last) cands.push({ at: last.start, label: 'When you paused', why: 'You paused it and it never resumed' });
+  if (reason === 'paused' && last) cands.push({ at: last.start, label: t('When you paused'), why: t('You paused it and it never resumed') });
   if (typical) {
     const breaks = running.pauses.reduce((n, p) => n + ((p.end ?? now) - p.start), 0);
-    cands.push({ at: running.start + typical + breaks, label: `After the usual ${Math.round(typical / MIN)} min`, why: 'How long this usually takes you' });
+    cands.push({ at: running.start + typical + breaks, label: t('After the usual {n} min', { n: Math.round(typical / MIN) }), why: t('How long this usually takes you') });
   }
-  if (seenAt !== null && now - seenAt >= 20 * MIN) cands.push({ at: seenAt, label: 'When you last had Tempo open', why: 'The last time this was on screen' });
+  if (seenAt !== null && now - seenAt >= 20 * MIN) cands.push({ at: seenAt, label: t('When you last had Tempo open'), why: t('The last time this was on screen') });
   const nextStart = entries
     .filter((x) => !x.deleted && x.id !== running.id && x.start > running.start + 5 * MIN && x.start < now)
     .sort((a, b) => a.start - b.start)[0];
-  if (nextStart) cands.push({ at: nextStart.start, label: 'Before your next entry', why: 'Something else is logged from then' });
+  if (nextStart) cands.push({ at: nextStart.start, label: t('Before your next entry'), why: t('Something else is logged from then') });
 
   const options: EndOption[] = [];
   for (const c of cands.sort((a, b) => a.at - b.at)) {

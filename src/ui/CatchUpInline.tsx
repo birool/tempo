@@ -14,7 +14,6 @@ import { useData, useUi } from './hooks';
 import { Icon } from './icons';
 import { dictate, voiceSupported } from './voice';
 import { snooze } from './quiet';
-import { ui } from './ui-state';
 
 export function CatchUpInline() {
   const { catchUp } = useUi();
@@ -178,11 +177,7 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
 
           {st.limit < now0 && (
             <p class="cu-limit" role="note">
-              <span>You already recorded {blocker ? <>“{blocker.title || 'another entry'}”</> : 'another entry'} from <strong class="mono">{clock(st.limit, now0)}</strong>, so this timer can end at the latest then. Everything after that stays as it is.</span>
-              <span class="cu-limit-acts">
-                {blocker && <button type="button" class="btn sm ghost" onClick={() => { ui.set({ day: startOfDay(blocker.start) }); ui.openEntry(blocker); }}>Show that entry</button>}
-                {st.originMinutes !== room && <button type="button" class="btn sm" onClick={() => edit((x) => setOriginMinutes(x, room))}>End at {clock(st.limit, now0)}</button>}
-              </span>
+              The slider stops at <strong class="mono">{clock(st.limit, now0)}</strong>, because {blocker ? <>“{blocker.title || 'another entry'}”</> : 'another entry'} starts then and stays as it is.
             </p>
           )}
 

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { deleteEntry, mergeEntryPair, splitEntryAt } from '../actions';
 import { store } from '../app';
@@ -103,7 +104,7 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
     const at = onDayOf(startTs, splitStr || splitDefault);
     const ts = at === null ? null : at < startTs ? at + 86_400_000 : at;
     if (ts === null || !splitEntryAt(src.id, ts)) {
-      setError('Pick a split time inside this entry, at least a minute from each end.');
+      setError(t('Pick a split time inside this entry, at least a minute from each end.'));
       return;
     }
     ui.closeSheet();
@@ -166,7 +167,7 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
     const ps = Math.max(startTs, running ? now - 10 * MIN : mid - 5 * MIN);
     const pe = Math.min(end, running ? now : mid + 5 * MIN);
     if (pe <= ps) {
-      setError('This entry is too short to hold a break.');
+      setError(t('This entry is too short to hold a break.'));
       return;
     }
     setError('');
@@ -174,36 +175,36 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
   };
 
   const save = () => {
-    const t = Date.now();
+    const tsk = Date.now();
     if (!timesOk) {
-      setError(running ? 'The start time must be valid and not in the future.' : 'Enter a start and an end, with the end after the start.');
+      setError(running ? t('The start time must be valid and not in the future.') : t('Enter a start and an end, with the end after the start.'));
       return;
     }
-    const end = endTs ?? t;
+    const end = endTs ?? tsk;
     for (const p of pauses) {
-      if ((p.end !== null && p.end <= p.start) || p.start < startTs || (p.end ?? t) > end) {
-        setError('Each break must start before it ends and sit inside the entry.');
+      if ((p.end !== null && p.end <= p.start) || p.start < startTs || (p.end ?? tsk) > end) {
+        setError(t('Each break must start before it ends and sit inside the entry.'));
         return;
       }
     }
     if (!running) {
       const missing = missingRequired(fields, data);
       if (missing.length) {
-        setError(`Please fill in: ${missing.map((f) => f.label).join(', ')}.`);
+        setError(t('Please fill in: {join}.', { join: missing.map((f) => f.label).join(', ') }));
         return;
       }
     }
     const sorted = [...pauses].sort((a, b) => a.start - b.start);
     const probe = { ...(src ?? ({} as Entry)), start: startTs, end: endTs } as Entry;
     const cleanSecs = secs.filter((x) => x.title.trim());
-    const secBad = secondaryProblem(probe, cleanSecs, t);
+    const secBad = secondaryProblem(probe, cleanSecs, tsk);
     if (secBad) {
       setError(secBad);
       return;
     }
     // A new entry whose title the library knows gets its category; an existing entry is never given one behind the person's back.
     const known = !src && !catText.trim() && title.trim() ? matchActivity(store.categories(), title) : null;
-    const c = catText.trim() ? store.ensureCategory(catText, t) : known && known.kind !== 'close' ? known.category : null;
+    const c = catText.trim() ? store.ensureCategory(catText, tsk) : known && known.kind !== 'close' ? known.category : null;
     const categoryId = c ? c.id : null;
     let values = data;
     if (!src || categoryId !== src.categoryId) {
@@ -212,22 +213,22 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
     }
     const base = { title: title.trim(), categoryId, tags, note: note.trim(), data: cleanData(values), start: startTs, projectId: projectId ?? undefined, certainty: estimated ? ('estimated' as const) : undefined, ctx: cleanCtx(ctx) || undefined, secondary: cleanSecs.length ? cleanSecs : undefined };
     if (src) {
-      const next = markCorrected(src, { ...src, ...base, end: endTs, pauses: sorted }, t);
-      store.updateEntry(src.id, { ...base, end: endTs, pauses: sorted, corrected: next.corrected, ...(src.inbox ? { inbox: undefined, source: 'capture' as const } : {}) }, t);
-      if (trim && partial.length) store.upsertMany(partial, t);
+      const next = markCorrected(src, { ...src, ...base, end: endTs, pauses: sorted }, tsk);
+      store.updateEntry(src.id, { ...base, end: endTs, pauses: sorted, corrected: next.corrected, ...(src.inbox ? { inbox: undefined, source: 'capture' as const } : {}) }, tsk);
+      if (trim && partial.length) store.upsertMany(partial, tsk);
       ui.closeSheet();
-      ui.toast(src.inbox ? 'Placed in your day' : 'Changes saved');
+      ui.toast(src.inbox ? t('Placed in your day') : t('Changes saved'));
     } else {
-      if (store.hasSamples()) store.clearSample(t);
-      const e = store.logEntry({ ...base, end, source: draft?.gap ? 'gap' : 'manual' }, t);
-      if (estimated) store.updateEntry(e.id, { certainty: 'estimated' }, t);
-      if (trim && partial.length) store.upsertMany(partial, t);
+      if (store.hasSamples()) store.clearSample(tsk);
+      const e = store.logEntry({ ...base, end, source: draft?.gap ? 'gap' : 'manual' }, tsk);
+      if (estimated) store.updateEntry(e.id, { certainty: 'estimated' }, tsk);
+      if (trim && partial.length) store.upsertMany(partial, tsk);
       ui.closeSheet();
-      ui.toast(`Added ${fmtDuration(activeMs(e, t))} · ${entryName(e)}`, { label: 'Undo', run: () => store.removeEntry(e.id, Date.now()) });
+      ui.toast(t('Added {fmtDuration} · {entryName}', { fmtDuration: fmtDuration(activeMs(e, tsk)), entryName: entryName(e) }), { label: t('Undo'), run: () => store.removeEntry(e.id, Date.now()) });
     }
   };
 
-  const heading = src ? (src.inbox ? 'Place this in your day' : running ? 'Edit running timer' : 'Edit entry') : draft?.gap ? 'Fill untracked time' : 'Add an entry';
+  const heading = src ? (src.inbox ? t('Place this in your day') : running ? t('Edit running timer') : t('Edit entry')) : draft?.gap ? t('Fill untracked time') : t('Add an entry');
 
   return (
     <dialog class="sheet" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-labelledby="sheet-title">
@@ -246,14 +247,14 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
       >
         <header class="dlg-head">
           <h2 id="sheet-title">{heading}</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={() => ui.closeSheet()}>
+          <button type="button" class="icon-btn" aria-label={t('Close')} onClick={() => ui.closeSheet()}>
             <Icon name="x" />
           </button>
         </header>
 
         {gapSuggestions.length > 0 && (
-          <div class="gap-suggest" role="group" aria-label="Suggestions for this time">
-            <span class="smart-label">Likely</span>
+          <div class="gap-suggest" role="group" aria-label={t('Suggestions for this time')}>
+            <span class="smart-label">{t('Likely')}</span>
             {gapSuggestions.map((g) => {
               const c = s.category(g.categoryId);
               return (
@@ -277,45 +278,45 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         {!src && !chosen && (
           <div class="pk-wrap">
             <ActivityPicker id="sh-pick" autoFocus onPick={pick} onCustom={pickCustom} />
-            {changing && <button type="button" class="link-btn" onClick={() => setChanging(false)}>Keep “{title}”</button>}
+            {changing && <button type="button" class="link-btn" onClick={() => setChanging(false)}>{t('Keep “{title}”', { title })}</button>}
           </div>
         )}
         {chosen && (
-          <div class="pk-chosen" role="group" aria-label="What this entry is">
+          <div class="pk-chosen" role="group" aria-label={t('What this entry is')}>
             <span class="swatch lg" style={{ background: catColor(chosenCat) }} />
             <div class="pk-chosen-text">
               <strong>{title}</strong>
-              <span class="sub small">{catText.trim() || 'No category yet'}</span>
+              <span class="sub small">{catText.trim() || t('No category yet')}</span>
             </div>
-            <button type="button" class="link-btn" onClick={() => setChanging(true)}>Change</button>
-            <button type="button" class="link-btn" aria-expanded={showNames} onClick={() => setShowNames(!showNames)}>Rename or category</button>
+            <button type="button" class="link-btn" onClick={() => setChanging(true)}>{t('Change')}</button>
+            <button type="button" class="link-btn" aria-expanded={showNames} onClick={() => setShowNames(!showNames)}>{t('Rename or category')}</button>
           </div>
         )}
         {(src || (chosen && showNames)) && (
           <>
         <div class="field">
-          <label for="sh-title">Title</label>
-          <input id="sh-title" class="ctl" type="text" maxLength={120} autocomplete="off" autoFocus={!src} value={title} placeholder="What was it?" onInput={(e) => setTitle(e.currentTarget.value)} />
+          <label for="sh-title">{t('Title')}</label>
+          <input id="sh-title" class="ctl" type="text" maxLength={120} autocomplete="off" autoFocus={!src} value={title} placeholder={t('What was it?')} onInput={(e) => setTitle(e.currentTarget.value)} />
           {libMatch && (
             <p class="hint act-hint">
-              <Icon name="sparkle" size={12} /> {libMatch.kind === 'name' ? 'In your library' : `Looks like ${libMatch.activity.name}`} · {libMatch.category.name}
-              {!catText.trim() && <button type="button" class="link-btn" onClick={() => setCatText(libMatch.category.name)}>Use {libMatch.category.name}</button>}
-              {fold(title) !== fold(libMatch.activity.name) && <button type="button" class="link-btn" onClick={() => setTitle(libMatch.activity.name)}>Use “{libMatch.activity.name}”</button>}
+              <Icon name="sparkle" size={12} /> {libMatch.kind === 'name' ? t('In your library') : t('Looks like {name}', { name: libMatch.activity.name })} · {libMatch.category.name}
+              {!catText.trim() && <button type="button" class="link-btn" onClick={() => setCatText(libMatch.category.name)}>{t('Use {name}', { name: libMatch.category.name })}</button>}
+              {fold(title) !== fold(libMatch.activity.name) && <button type="button" class="link-btn" onClick={() => setTitle(libMatch.activity.name)}>{t('Use “{name}”', { name: libMatch.activity.name })}</button>}
             </p>
           )}
         </div>
 
         <div class="field">
-          <label for="sh-cat">Category</label>
-          <CategoryCombobox id="sh-cat" value={catText} onChange={setCatText} onCommit={setCatText} placeholder="Choose or create a category" />
+          <label for="sh-cat">{t('Category')}</label>
+          <CategoryCombobox id="sh-cat" value={catText} onChange={setCatText} onCommit={setCatText} placeholder={t('Choose or create a category')} />
         </div>
 
           </>
         )}
 
         {projectHints.length > 0 && (
-          <div class="tr-chips" role="group" aria-label="Likely projects">
-            <span class="smart-label">Project?</span>
+          <div class="tr-chips" role="group" aria-label={t('Likely projects')}>
+            <span class="smart-label">{t('Project?')}</span>
             {projectHints.map((p) => <button key={p.id} type="button" class="chip sm" onClick={() => setProjectId(p.id)}>{p.name}</button>)}
           </div>
         )}
@@ -332,11 +333,11 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         )}
         <div class="grid2">
           <div class="field">
-            <label for="sh-start">Start</label>
+            <label for="sh-start">{t('Start time')}</label>
             <input id="sh-start" class="ctl mono" type="datetime-local" value={startStr} onInput={(e) => setStartStr(e.currentTarget.value)} />
           </div>
           <div class="field">
-            <label for="sh-end">End</label>
+            <label for="sh-end">{t('End')}</label>
             {running ? (
               <input id="sh-end" class="ctl mono" type="text" value="Still running" disabled />
             ) : (
@@ -345,7 +346,7 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
           </div>
         </div>
         <p class="hint" aria-live="polite">
-          {timesOk ? `${fmtDuration(active)} tracked${pauses.length ? `, breaks not counted` : ''}` : running ? 'Start time not valid yet.' : 'The end has to be after the start.'}
+          {timesOk ? (pauses.length ? t('{time} tracked, breaks not counted', { time: fmtDuration(active) }) : t('{time} tracked', { time: fmtDuration(active) })) : running ? t('Start time not valid yet.') : t('The end has to be after the start.')}
         </p>
 
         {overlaps.length > 0 && (
@@ -353,15 +354,14 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
             <Icon name="alert" size={15} />
             <div>
               <p>
-                Overlaps {overlaps.slice(0, 2).map((o) => `${entryName(o.entry)} (${fmtTime(o.entry.start)}–${o.entry.end ? fmtTime(o.entry.end) : 'now'})`).join(' and ')}
-                {overlaps.length > 2 ? ` and ${overlaps.length - 2} more` : ''}.
+                {(overlaps.length > 2 ? t('Overlaps {join} and {n} more.', { join: overlaps.slice(0, 2).map((o) => `${entryName(o.entry)} (${fmtTime(o.entry.start)}–${o.entry.end ? fmtTime(o.entry.end) : t('now')})`).join(', '), n: overlaps.length - 2 }) : t('Overlaps {join}.', { join: overlaps.slice(0, 2).map((o) => `${entryName(o.entry)} (${fmtTime(o.entry.start)}–${o.entry.end ? fmtTime(o.entry.end) : t('now')})`).join(t(' and ')) }))}
               </p>
               {partial.length > 0 && (
                 <label class="check-inline">
-                  <input type="checkbox" checked={trim} onChange={(e) => setTrim(e.currentTarget.checked)} /> Trim {partial.length === 1 ? 'that entry' : 'those entries'} so nothing collides
+                  <input type="checkbox" checked={trim} onChange={(e) => setTrim(e.currentTarget.checked)} /> {(partial.length === 1 ? t('Trim that entry so nothing collides') : t('Trim those entries so nothing collides'))}
                 </label>
               )}
-              {covered.length > 0 && <p class="sub small">An entry fully inside this time stays as it is. Edit or delete it separately.</p>}
+              {covered.length > 0 && <p class="sub small">{t('An entry fully inside this time stays as it is. Edit or delete it separately.')}</p>}
             </div>
           </div>
         )}
@@ -369,25 +369,25 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         <div class="est-row">
           <label class="check">
             <input type="checkbox" checked={estimated} onChange={(e) => setEstimated(e.currentTarget.checked)} />
-            <span>These times are approximate</span>
+            <span>{t('These times are approximate')}</span>
           </label>
           <p class="sub small">
-            {estimated ? 'Shown with ≈ and a dashed edge, so it is never mistaken for tracked time.' : src ? `${PROVENANCE_TEXT[provenance(src)]}.` : 'Leave this off if you know the times.'}
+            {estimated ? t('Shown with ≈ and a dashed edge, so it is never mistaken for tracked time.') : src ? `${PROVENANCE_TEXT[provenance(src)]}.` : t('Leave this off if you know the times.')}
           </p>
         </div>
 
-        <section class="breaks" aria-label="Breaks">
+        <section class="breaks" aria-label={t('Breaks')}>
           <div class="breaks-head">
-            <span class="lbl">Breaks</span>
+            <span class="lbl">{t('Breaks')}</span>
             <button type="button" class="link-btn" onClick={addBreak} disabled={!timesOk}>
-              <Icon name="plus" size={13} /> Add a break
+              <Icon name="plus" size={13} /> {t('Add a break')}
             </button>
           </div>
-          {pauses.length === 0 && <p class="sub small">Pause the timer for lunch or a call and it shows up here. Breaks are not counted.</p>}
+          {pauses.length === 0 && <p class="sub small">{t('Pause the timer for lunch or a call and it shows up here. Breaks are not counted.')}</p>}
           {pauses.map((p, i) => (
             <div class="break-row" key={i}>
               <Icon name="cup" size={15} />
-              <label class="sr" for={`br-s-${i}`}>Break {i + 1} start</label>
+              <label class="sr" for={`br-s-${i}`}>{t('Break {v} start', { v: i + 1 })}</label>
               <input
                 id={`br-s-${i}`} class="ctl mono" type="time" value={clockOf(p.start)}
                 onInput={(e) => {
@@ -395,12 +395,12 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
                   if (ts !== null) setPause(i, { start: ts < startTs ? ts + 86_400_000 : ts });
                 }}
               />
-              <span class="dash">to</span>
+              <span class="dash">{t('to')}</span>
               {p.end === null ? (
-                <span class="sub">now</span>
+                <span class="sub">{t('now')}</span>
               ) : (
                 <>
-                  <label class="sr" for={`br-e-${i}`}>Break {i + 1} end</label>
+                  <label class="sr" for={`br-e-${i}`}>{t('Break {v} end', { v: i + 1 })}</label>
                   <input
                     id={`br-e-${i}`} class="ctl mono" type="time" value={clockOf(p.end)}
                     onInput={(e) => {
@@ -411,7 +411,7 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
                 </>
               )}
               <span class="sub mono">{fmtDuration((p.end ?? now) - p.start)}</span>
-              <button type="button" class="mini" aria-label={`Remove break ${i + 1}`} onClick={() => setPauses(pauses.filter((_x, j) => j !== i))}>
+              <button type="button" class="mini" aria-label={t('Remove break {v}', { v: i + 1 })} onClick={() => setPauses(pauses.filter((_x, j) => j !== i))}>
                 <Icon name="x" size={14} />
               </button>
             </div>
@@ -419,14 +419,14 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         </section>
 
         {fields.length > 0 && (
-          <section class="details-form" aria-label={`${cat?.name} details`}>
+          <section class="details-form" aria-label={t('{name} details', { name: cat?.name })}>
             <div class="details-head">
-              <span class="lbl">{cat?.name} details</span>
-              <button type="button" class="link-btn" onClick={() => ui.openCategories(cat?.id ?? 'new')}><Icon name="tune" size={13} /> Edit fields</button>
+              <span class="lbl">{t('{name} details', { name: cat?.name })}</span>
+              <button type="button" class="link-btn" onClick={() => ui.openCategories(cat?.id ?? 'new')}><Icon name="tune" size={13} /> {t('Edit fields')}</button>
             </div>
             {fields.map((f) => (
               <div class="field" key={f.key}>
-                <label for={`sh-f-${f.key}`}>{f.label}{f.required && <span class="opt-note"> required</span>}</label>
+                <label for={`sh-f-${f.key}`}>{f.label}{f.required && <span class="opt-note"> {t('required')}</span>}</label>
                 {f.help && <p class="hint">{f.help}</p>}
                 <FieldInput id={`sh-f-${f.key}`} field={f} value={data[f.key]} categoryId={cat?.id ?? null} live onChange={(v) => setField(f.key, v)} />
               </div>
@@ -437,14 +437,14 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
         <TagInput id="sh-tags" tags={tags} onChange={setTags} />
 
         <div class="field">
-          <label for="sh-ctx">Context <span class="opt-note">optional, where or with whom. Adds no time.</span></label>
-          <input id="sh-ctx" class="ctl" type="text" maxLength={40} list="sh-ctx-list" value={ctx} placeholder="Café, Office, With friends…" autocomplete="off" onInput={(e) => setCtx(e.currentTarget.value)} />
+          <label for="sh-ctx">{t('Context')} <span class="opt-note">{t('optional, where or with whom. Adds no time.')}</span></label>
+          <input id="sh-ctx" class="ctl" type="text" maxLength={40} list="sh-ctx-list" value={ctx} placeholder={t('Café, Office, With friends…')} autocomplete="off" onInput={(e) => setCtx(e.currentTarget.value)} />
           <datalist id="sh-ctx-list">{contextChoices(store.entries(), Date.now()).choices.map((x) => <option key={x.ctx} value={x.ctx} />)}</datalist>
         </div>
 
         {(src || secs.length > 0) && (
-          <section class="field sec-edit" aria-label="Also doing">
-            <label>Also doing <span class="opt-note">alongside this, tracked separately and never added to its time</span></label>
+          <section class="field sec-edit" aria-label={t('Also doing')}>
+            <label>{t('Also doing')} <span class="opt-note">{t('alongside this, tracked separately and never added to its time')}</span></label>
             {secs.map((sc, i) => {
               const hhmm = (v: number | null) => (v === null ? '' : toLocalInput(v).slice(11));
               const at = (v: string, fallback: number): number => {
@@ -457,45 +457,45 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
               const patch = (x: Partial<Secondary>) => setSecs(secs.map((y, j) => (j === i ? { ...y, ...x } : y)));
               return (
                 <div class="sec-line" key={sc.id}>
-                  <input class="ctl" type="text" maxLength={80} aria-label="What else" value={sc.title} onInput={(e) => patch({ title: e.currentTarget.value })} />
-                  <input class="ctl mono" type="time" aria-label="From" value={hhmm(sc.start)} onInput={(e) => patch({ start: at(e.currentTarget.value, sc.start) })} />
-                  <input class="ctl mono" type="time" aria-label="Until" value={hhmm(sc.end)} onInput={(e) => patch({ end: at(e.currentTarget.value, sc.end ?? sc.start) })} />
-                  <button type="button" class="icon-btn" aria-label={`Remove ${sc.title}`} onClick={() => setSecs(secs.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+                  <input class="ctl" type="text" maxLength={80} aria-label={t('What else')} value={sc.title} onInput={(e) => patch({ title: e.currentTarget.value })} />
+                  <input class="ctl mono" type="time" aria-label={t('From')} value={hhmm(sc.start)} onInput={(e) => patch({ start: at(e.currentTarget.value, sc.start) })} />
+                  <input class="ctl mono" type="time" aria-label={t('Until')} value={hhmm(sc.end)} onInput={(e) => patch({ end: at(e.currentTarget.value, sc.end ?? sc.start) })} />
+                  <button type="button" class="icon-btn" aria-label={t('Remove {title}', { title: sc.title })} onClick={() => setSecs(secs.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
                 </div>
               );
             })}
             {src && (
               <button type="button" class="btn sm" onClick={() => { const e0 = endTs ?? Date.now(); setSecs([...secs, { id: newId(), title: '', categoryId: null, start: Math.max(startTs, e0 - 15 * 60_000), end: e0 }]); }}>
-                <Icon name="plus" size={13} /> Add something alongside
+                <Icon name="plus" size={13} /> {t('Add something alongside')}
               </button>
             )}
           </section>
         )}
 
         <div class="field">
-          <label for="sh-note">Note</label>
-          <textarea id="sh-note" class="ctl" rows={3} maxLength={600} value={note} placeholder="Anything worth remembering" onInput={(e) => setNote(e.currentTarget.value)} />
+          <label for="sh-note">{t('Note')}</label>
+          <textarea id="sh-note" class="ctl" rows={3} maxLength={600} value={note} placeholder={t('Anything worth remembering')} onInput={(e) => setNote(e.currentTarget.value)} />
         </div>
 
         {src && (
-          <section class="split-form" aria-label="Split or combine">
-            <span class="lbl">Split or combine</span>
+          <section class="split-form" aria-label={t('Split or combine')}>
+            <span class="lbl">{t('Split or combine')}</span>
             <div class="split-row">
-              <label class="sr" for="sh-split">Split at</label>
-              <span class="sub">Split at</span>
+              <label class="sr" for="sh-split">{t('Split at')}</label>
+              <span class="sub">{t('Split at')}</span>
               <input id="sh-split" class="ctl mono" type="time" value={splitStr || splitDefault} onInput={(e) => setSplitStr(e.currentTarget.value)} />
-              <button type="button" class="btn sm" onClick={doSplit} disabled={!timesOk}>Split in two</button>
+              <button type="button" class="btn sm" onClick={doSplit} disabled={!timesOk}>{t('Split in two')}</button>
             </div>
             {(neighbours.prev || neighbours.next) && (
               <div class="split-row">
                 {neighbours.prev && (
                   <button type="button" class="btn sm" onClick={() => { if (mergeEntryPair(neighbours.prev!.id, src.id)) ui.closeSheet(); }}>
-                    Combine with {entryName(neighbours.prev)} before
+                    {t('Combine with {entryName} before', { entryName: entryName(neighbours.prev) })}
                   </button>
                 )}
                 {neighbours.next && (
                   <button type="button" class="btn sm" onClick={() => { if (mergeEntryPair(src.id, neighbours.next!.id)) ui.closeSheet(); }}>
-                    Combine with {entryName(neighbours.next)} after
+                    {t('Combine with {entryName} after', { entryName: entryName(neighbours.next) })}
                   </button>
                 )}
               </div>
@@ -514,13 +514,13 @@ function SheetDialog({ sheet }: { sheet: Sheet }) {
                 deleteEntry(src.id);
               }}
             >
-              <Icon name="trash" size={15} /> Delete
+              <Icon name="trash" size={15} /> {t('Delete')}
             </button>
           )}
           <span class="spacer" />
-          <button type="button" class="btn ghost" onClick={() => ui.closeSheet()}>Cancel</button>
+          <button type="button" class="btn ghost" onClick={() => ui.closeSheet()}>{t('Cancel')}</button>
           <button type="submit" class="btn primary">
-            {src ? (src.inbox ? 'Place it' : 'Save changes') : 'Add entry'} <kbd class="on-accent">{MOD} ↵</kbd>
+            {src ? (src.inbox ? t('Place it') : t('Save changes')) : t('Add entry')} <kbd class="on-accent">{MOD} ↵</kbd>
           </button>
         </footer>
       </form>

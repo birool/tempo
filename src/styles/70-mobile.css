@@ -15,8 +15,8 @@
   .m-title { display: block; margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
   .capture-btn { width: 40px; padding: 0; justify-content: center; border-radius: 12px; }
   .capture-btn .capture-text { display: none; }
-  .top-tools { gap: 6px; }
-  .top-tools .icon-btn { width: 40px; height: 40px; }
+  .top-tools { gap: 4px; }
+  .top-tools .icon-btn { width: 36px; height: 36px; }
   .sync { border: 0; background: none; padding: 0 6px; }
 
   .main { padding-bottom: 104px; }
@@ -150,3 +150,4 @@
   .cu-inline .btn.sm { min-height: 40px; }
 }
 @media (max-width: 640px) { .layer-chip, .layer-pop .chip { min-height: 44px; } .sec-now .btn.sm, .ctx-ask .btn.sm { min-height: 40px; } }
+@media (max-width: 640px) { .lang-btn { display: none; } }

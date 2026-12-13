@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Category, Entry, FieldData, FieldDef, Gap, ID } from './types';
 import { DAY, endOf } from './time';
 import { sourceValues } from './categories';
@@ -89,7 +90,7 @@ export function valueSuggestions(entries: Entry[], categoryId: ID | null, field:
 
 export function tagSuggestions(entries: Entry[]): { name: string; count: number }[] {
   const m = new Map<string, number>();
-  for (const e of entries) if (!e.deleted) for (const t of e.tags) m.set(t, (m.get(t) ?? 0) + 1);
+  for (const e of entries) if (!e.deleted) for (const tsk of e.tags) m.set(tsk, (m.get(tsk) ?? 0) + 1);
   return [...m.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
@@ -112,12 +113,12 @@ export function suggestForGap(entries: Entry[], gap: Gap, now: number, limit = 3
     const key = `${norm(e.title)}|${e.categoryId ?? ''}`;
     const cur = tally.get(key);
     if (cur) cur.n++;
-    else tally.set(key, { n: 1, s: { title: e.title, categoryId: e.categoryId, data: e.data, reason: 'Around this time before' } });
+    else tally.set(key, { n: 1, s: { title: e.title, categoryId: e.categoryId, data: e.data, reason: t('Around this time before') } });
   }
   const out = [...tally.values()].sort((a, b) => b.n - a.n).map((x) => x.s);
   const before = live.filter((e) => e.end !== null && Math.abs((e.end as number) - gap.start) < 60_000)[0];
   if (before && !out.some((o) => o.title === before.title && o.categoryId === before.categoryId)) {
-    out.unshift({ title: before.title, categoryId: before.categoryId, data: before.data, reason: 'Continue what came before' });
+    out.unshift({ title: before.title, categoryId: before.categoryId, data: before.data, reason: t('Continue what came before') });
   }
   return out.slice(0, limit);
 }

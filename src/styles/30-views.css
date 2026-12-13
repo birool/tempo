@@ -648,9 +648,3 @@
 .cu-now { justify-self: start; min-height: 44px; padding: 0 16px; font-weight: 600; }
 .cu-now.on { background: var(--accent); color: var(--on-accent, #fff); border-color: var(--accent); }
 .cu-limit { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 13px; background: var(--surface-3, rgba(127,127,127,.12)); }
-.cu-limit { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.cu-limit .btn { flex: 0 0 auto; min-height: 40px; }
-.started-earlier { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
-.started-earlier .chip { min-height: 40px; padding: 0 14px; }
-.started-earlier .icon-btn { margin-left: auto; }
-.cu-limit-acts { display: flex; gap: 8px; flex-wrap: wrap; }

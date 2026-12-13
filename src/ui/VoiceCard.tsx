@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useState } from 'preact/hooks';
 import { describeIntent } from '../core/voice';
 import { useData, useUi } from './hooks';
@@ -28,9 +29,9 @@ export function VoiceCard() {
   const counting = !!voice.runAt;
 
   return (
-    <section class="voice-card" role="dialog" aria-label="Say what you're doing" aria-live="polite">
+    <section class="voice-card" role="dialog" aria-label={t('Say what you\'re doing')} aria-live="polite">
       <div class="vc-row">
-        <button type="button" class={`vc-mic${listening ? ' live' : ''}`} aria-label={listening ? 'Stop listening' : 'Listen'} aria-pressed={listening} onClick={() => (listening ? stopListening() : voiceSupported() ? listen() : undefined)} disabled={!voiceSupported() && !listening}>
+        <button type="button" class={`vc-mic${listening ? ' live' : ''}`} aria-label={listening ? t('Stop listening') : t('Listen')} aria-pressed={listening} onClick={() => (listening ? stopListening() : voiceSupported() ? listen() : undefined)} disabled={!voiceSupported() && !listening}>
           <Icon name="mic" size={20} />
         </button>
         <form class="vc-form" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) understand(draft.trim()); }}>
@@ -38,13 +39,13 @@ export function VoiceCard() {
             class="ctl vc-input"
             type="text"
             value={draft}
-            aria-label="What you said, or type it here"
-            placeholder={listening ? 'Listening…' : 'Say or type: “start reading”, “pause”, “I’m done”'}
+            aria-label={t('What you said, or type it here')}
+            placeholder={listening ? t('Listening…') : t('Say or type: “start reading”, “pause”, “I’m done”')}
             autoComplete="off"
             onInput={(e) => { setDraft(e.currentTarget.value); if (counting) holdVoice(); }}
           />
         </form>
-        <button type="button" class="icon-btn" aria-label="Close" onClick={closeVoice}><Icon name="x" /></button>
+        <button type="button" class="icon-btn" aria-label={t('Close')} onClick={closeVoice}><Icon name="x" /></button>
       </div>
 
       {voice.phase === 'error' && <p class="vc-msg warn-text" role="alert"><Icon name="alert" size={12} /> {voice.error}</p>}
@@ -57,8 +58,8 @@ export function VoiceCard() {
           </div>
           {can && (
             <div class="vc-actions">
-              <button type="button" class="btn primary sm" onClick={confirmVoice}>{voice.intent?.kind === 'recall' ? 'Open it' : 'Do it'}</button>
-              <button type="button" class="btn ghost sm" onClick={closeVoice}>Cancel</button>
+              <button type="button" class="btn primary sm" onClick={confirmVoice}>{voice.intent?.kind === 'recall' ? t('Open it') : t('Do it')}</button>
+              <button type="button" class="btn ghost sm" onClick={closeVoice}>{t('Cancel')}</button>
             </div>
           )}
           {counting && <span class="vc-count" style={{ animationDuration: `${AUTO_RUN_MS}ms` }} aria-hidden="true" />}
@@ -66,14 +67,14 @@ export function VoiceCard() {
       )}
 
       <div class="vc-foot">
-        <div class="chips small" role="radiogroup" aria-label="Listening language">
+        <div class="chips small" role="radiogroup" aria-label={t('Listening language')}>
           {(['en-US', 'tr-TR'] as const).map((l) => (
-            <button key={l} type="button" role="radio" aria-checked={prefs.lang === l} class={`chip sm${prefs.lang === l ? ' on' : ''}`} onClick={() => setListeningLanguage(l)}>{l === 'en-US' ? 'English' : 'Türkçe'}</button>
+            <button key={l} type="button" role="radio" aria-checked={prefs.lang === l} class={`chip sm${prefs.lang === l ? ' on' : ''}`} onClick={() => setListeningLanguage(l)}>{l === 'en-US' ? t('English') : 'Türkçe'}</button>
           ))}
         </div>
-        <label class="check-inline"><input type="checkbox" checked={prefs.auto} onChange={(e) => setVoicePrefs({ auto: e.currentTarget.checked })} /> <span>Run clear commands after 3 seconds</span></label>
+        <label class="check-inline"><input type="checkbox" checked={prefs.auto} onChange={(e) => setVoicePrefs({ auto: e.currentTarget.checked })} /> <span>{t('Run clear commands after 3 seconds')}</span></label>
       </div>
-      <p class="sub small vc-privacy">Your browser turns speech into text (Chrome and Edge send the audio to their speech service); Tempo only receives the words. It listens only after you tap, once.</p>
+      <p class="sub small vc-privacy">{t('Your browser turns speech into text (Chrome and Edge send the audio to their speech service); Tempo only receives the words. It listens only after you tap, once.')}</p>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { fold, matchActivity, usualFromLibrary } from './activities';
 import { matchCategory } from './parse';
 import { HOUR, MIN, addDays, dayChange, startOfDay } from './time';
@@ -81,15 +82,15 @@ function timeTokens(text: string): Tok[] {
 }
 
 /** The clock time as a timestamp on `day`, moved to the afternoon when it would otherwise run backwards. */
-function toTs(t: Tok, day: number, after: number): number {
+function toTs(tsk: Tok, day: number, after: number): number {
   const d = new Date(day);
-  let h = t.h % 24;
-  if (t.ap) h = (t.h % 12) + (t.ap.startsWith('p') ? 12 : 0);
-  d.setHours(h, t.m, 0, 0);
+  let h = tsk.h % 24;
+  if (tsk.ap) h = (tsk.h % 12) + (tsk.ap.startsWith('p') ? 12 : 0);
+  d.setHours(h, tsk.m, 0, 0);
   // A time earlier than the day change (01:30 on a day that starts at 06:00) is the end of that day, so the next calendar date.
-  if (h * 60 + t.m < dayChange()) d.setDate(d.getDate() + 1);
+  if (h * 60 + tsk.m < dayChange()) d.setDate(d.getDate() + 1);
   let ts = d.getTime();
-  if (!t.ap && t.h <= 12 && ts + 12 * HOUR <= addDays(day, 1) - 1 && ts < after) ts += 12 * HOUR;
+  if (!tsk.ap && tsk.h <= 12 && ts + 12 * HOUR <= addDays(day, 1) - 1 && ts < after) ts += 12 * HOUR;
   return ts;
 }
 
@@ -97,7 +98,7 @@ const startRe = /^(?:left|leave|set off|headed out|started out)\b(?:\s+(?:home|t
 const endRe = /^(?:(?:which|and|it|that)\s+)?(?:arrived|got (?:back|home|there)|reached|came (?:back|home)|returned|was (?:back|home)|finished|ended|done)\b/i;
 
 function clauses(text: string): string[] {
-  const t = text
+  const tsk = text
     .replace(/\s+/g, ' ')
     .replace(/\b(?:and then|after that|afterwards|next|later)\b/gi, ' | ')
     .replace(/\bthen\b/gi, ' | ')
@@ -106,14 +107,14 @@ function clauses(text: string): string[] {
     .replace(/\band\s+(?=(?:had|ate|drank|took|went|did|made|cooked|watched|read|played|called|met|talked|worked|studied|cleaned|walked|ran|drove|visited|prayed)\b)/gi, ' | ')
     .replace(/[.;\n]+/g, ' | ')
     .replace(/,(?!\d)/g, ' | ');
-  return t.split('|').map((x) => x.trim()).filter(Boolean);
+  return tsk.split('|').map((x) => x.trim()).filter(Boolean);
 }
 
 const cleanTitle = (s: string): string => {
-  let t = s.replace(/\s+/g, ' ').trim().replace(/^(?:(?:and|so|but|then|also)\s+)+/i, '').replace(/^(?:i|we)\s+/i, '');
-  t = t.replace(/\s*(?:around|about|approx\.?|roughly|~|at|by|until|till|since|from|to|for|of)\s*$/i, '').replace(/^[+\-–—\s]+|[+\-–—\s]+$/g, '');
-  t = trimTurkishVerb(t);
-  return t.charAt(0).toLocaleUpperCase('tr') + t.slice(1, 60);
+  let tsk = s.replace(/\s+/g, ' ').trim().replace(/^(?:(?:and|so|but|then|also)\s+)+/i, '').replace(/^(?:i|we)\s+/i, '');
+  tsk = tsk.replace(/\s*(?:around|about|approx\.?|roughly|~|at|by|until|till|since|from|to|for|of)\s*$/i, '').replace(/^[+\-–—\s]+|[+\-–—\s]+$/g, '');
+  tsk = trimTurkishVerb(tsk);
+  return tsk.charAt(0).toLocaleUpperCase('tr') + tsk.slice(1, 60);
 };
 
 const isFiller = (s: string): boolean => !s.trim() || s.toLowerCase().split(/\s+/).every((w) => FILLER.has(fold(w)) || !fold(w));
@@ -135,12 +136,12 @@ export function readSegments(rawText: string, day: number, notes: string[]): { s
   let last = startOfDay(day);
   let pendingStart: { ts: number; basis: Basis } | null = null;
   let pendingEnd = false;
-  const stamp = (t: Tok): number => {
-    const ts = toTs(t, day, last);
+  const stamp = (tsk: Tok): number => {
+    const ts = toTs(tsk, day, last);
     last = Math.max(last, ts);
     return ts;
   };
-  const basisOf = (t: Tok): Basis => (t.approx ? 'approx' : 'stated');
+  const basisOf = (tsk: Tok): Basis => (tsk.approx ? 'approx' : 'stated');
   const setEnd = (seg: Seg | undefined, ts: number, b: Basis): boolean => {
     if (!seg) return false;
     seg.e = ts;
@@ -155,7 +156,7 @@ export function readSegments(rawText: string, day: number, notes: string[]): { s
     const tail = segs[segs.length - 1];
 
     // "about 12:00" on its own: the time of the thing just before it (or the end of an arrival that had no time).
-    const stripped = toks.reduce((s, t) => s.replace(t.raw, ' '), clause);
+    const stripped = toks.reduce((s, tsk) => s.replace(tsk.raw, ' '), clause);
     if (toks.length === 1 && isFiller(stripped)) {
       const ts = stamp(toks[0]);
       if (tail && tail.e === undefined && (tail.s === undefined || ts > tail.s)) setEnd(tail, ts, basisOf(toks[0]));
@@ -169,19 +170,19 @@ export function readSegments(rawText: string, day: number, notes: string[]): { s
     const sm = startRe.exec(clause);
     if (sm) {
       const rest = clause.slice(sm[0].length);
-      const t = timeTokens(rest)[0];
-      if (t) {
-        const ts = stamp(t);
-        if (tail && tail.e === undefined && (tail.s === undefined || ts > tail.s)) setEnd(tail, ts, basisOf(t));
-        pendingStart = { ts, basis: basisOf(t) };
-        const remainder = cleanTitle(rest.replace(t.raw, ' '));
+      const tsk = timeTokens(rest)[0];
+      if (tsk) {
+        const ts = stamp(tsk);
+        if (tail && tail.e === undefined && (tail.s === undefined || ts > tail.s)) setEnd(tail, ts, basisOf(tsk));
+        pendingStart = { ts, basis: basisOf(tsk) };
+        const remainder = cleanTitle(rest.replace(tsk.raw, ' '));
         if (remainder && !isFiller(remainder) && remainder.split(' ').length >= 2) {
-          segs.push({ title: remainder, text: raw, s: ts, sb: basisOf(t) });
+          segs.push({ title: remainder, text: raw, s: ts, sb: basisOf(tsk) });
           pendingStart = null;
         }
         continue;
       }
-      notes.push(`Skipped “${raw}” because it had no time.`);
+      notes.push(t('Skipped “{raw}” because it had no time.', { raw }));
       continue;
     }
 
@@ -189,13 +190,13 @@ export function readSegments(rawText: string, day: number, notes: string[]): { s
     const em = endRe.exec(clause);
     if (em) {
       const rest = clause.slice(em[0].length);
-      const t = timeTokens(rest)[0];
-      if (!t) { pendingEnd = true; continue; }
-      const ts = stamp(t);
-      const remainder = cleanTitle(rest.replace(t.raw, ' ').replace(/^\s*(?:it|there|home|back)\b/i, ''));
+      const tsk = timeTokens(rest)[0];
+      if (!tsk) { pendingEnd = true; continue; }
+      const ts = stamp(tsk);
+      const remainder = cleanTitle(rest.replace(tsk.raw, ' ').replace(/^\s*(?:it|there|home|back)\b/i, ''));
       const meaningful = remainder && !isFiller(remainder);
-      if (tail && tail.e === undefined && (tail.s === undefined || ts > tail.s)) setEnd(tail, ts, basisOf(t));
-      else if (meaningful) segs.push({ title: remainder, text: raw, e: ts, eb: basisOf(t) });
+      if (tail && tail.e === undefined && (tail.s === undefined || ts > tail.s)) setEnd(tail, ts, basisOf(tsk));
+      else if (meaningful) segs.push({ title: remainder, text: raw, e: ts, eb: basisOf(tsk) });
       pendingEnd = false;
       continue;
     }
@@ -303,7 +304,7 @@ export function reconstruct(text: string, ctx: Context): Reconstruction {
   const notes: string[] = [];
   const { segs } = readSegments(text, ctx.day, notes);
   if (!segs.length) {
-    return { items: [], notes: [...notes, 'Nothing to place yet. Say what you did in order, with a time or two, like “left home around 11:30, went to the mosque, had breakfast, home by 17:30”.'] };
+    return { items: [], notes: [...notes, t('Nothing to place yet. Say what you did in order, with a time or two, like “left home around 11:30, went to the mosque, had breakfast, home by 17:30”.')] };
   }
   const n = segs.length;
   // One timeline of boundaries: s0 e0 s1 e1 …  (a gap between one end and the next start is allowed when both were said)
@@ -329,7 +330,7 @@ export function reconstruct(text: string, ctx: Context): Reconstruction {
   });
   const known = T.map((v, i) => (v !== undefined ? i : -1)).filter((i) => i >= 0);
   if (!known.length) {
-    return { items: [], notes: [...notes, 'There were no times to build from. Add at least one, like “around 11:30”, and Tempo will space the rest out.'] };
+    return { items: [], notes: [...notes, t('There were no times to build from. Add at least one, like “around 11:30”, and Tempo will space the rest out.')] };
   }
   const usual = segs.map((g) => g.d ?? usualLength(g.title, ctx.entries, ctx.categories));
   const W = (k: number): number => (k % 2 === 0 ? usual[k / 2] : 0);
@@ -366,13 +367,13 @@ export function reconstruct(text: string, ctx: Context): Reconstruction {
     if (stated(B[2 * i])) s = T[2 * i] as number;
     if (stated(B[2 * i + 1])) e = T[2 * i + 1] as number;
     if (e <= s) {
-      notes.push(`“${g.title}” could not be placed because its times run backwards. Check the order.`);
+      notes.push(t('“{title}” could not be placed because its times run backwards. Check the order.', { title: g.title }));
       return;
     }
     const guess = guessCategory(g.title, ctx.categories, ctx.entries);
     items.push({ id: `r${i}`, title: g.title, categoryId: guess.categoryId, ...(guess.projectId ? { projectId: guess.projectId } : {}), start: s, end: e, startBasis: B[2 * i], endBasis: B[2 * i + 1], text: g.text });
   });
-  if (items.some((x) => x.startBasis === 'suggested' || x.endBasis === 'suggested')) notes.push('Times marked “suggested” were spaced out between the ones you gave. Change any of them.');
+  if (items.some((x) => x.startBasis === 'suggested' || x.endBasis === 'suggested')) notes.push(t('Times marked “suggested” were spaced out between the ones you gave. Change any of them.'));
   return { items, notes };
 }
 

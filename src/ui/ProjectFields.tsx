@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { newId } from '../core/state';
 import { toHttpUrl, type ProjectLink } from '../core/project-extras';
@@ -5,7 +6,7 @@ import type { Category, ChecklistItem } from '../core/types';
 import { catColor } from './helpers';
 import { Icon } from './icons';
 
-const Optional = () => <span class="opt-note">optional</span>;
+const Optional = () => <span class="opt-note">{t('optional')}</span>;
 
 /** Areas as buttons you tap to turn on or off. The first one turned on sets the colour. */
 export function AreaPicker({ categories, value, onChange, onCreate }: {
@@ -29,7 +30,7 @@ export function AreaPicker({ categories, value, onChange, onCreate }: {
   };
   return (
     <div class="areas">
-      <div class="chips" role="group" aria-label="Areas">
+      <div class="chips" role="group" aria-label={t('Areas')}>
         {shown.map((c) => (
           <button key={c.id} type="button" class="area-chip" aria-pressed={value.includes(c.id)} onClick={() => toggle(c.id)}>
             <i class="swatch" style={{ background: catColor(c) }} />
@@ -40,8 +41,8 @@ export function AreaPicker({ categories, value, onChange, onCreate }: {
       </div>
       <div class="area-add">
         <input
-          class="ctl" type="text" maxLength={40} autocomplete="off" aria-label="Find or add an area" value={q}
-          placeholder={all.length > 8 ? 'Find or add an area' : 'Add a new area'}
+          class="ctl" type="text" maxLength={40} autocomplete="off" aria-label={t('Find or add an area')} value={q}
+          placeholder={all.length > 8 ? t('Find or add an area') : t('Add a new area')}
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -51,7 +52,7 @@ export function AreaPicker({ categories, value, onChange, onCreate }: {
             }
           }}
         />
-        {q.trim() && <button type="button" class="btn sm" onClick={add}>Add</button>}
+        {q.trim() && <button type="button" class="btn sm" onClick={add}>{t('Add')}</button>}
       </div>
     </div>
   );
@@ -60,9 +61,9 @@ export function AreaPicker({ categories, value, onChange, onCreate }: {
 export function PriorityField({ value, onChange }: { value: number | undefined; onChange: (p: 0 | 1 | 2 | 3) => void }) {
   return (
     <div class="field">
-      <label id="proj-pri-l">Priority</label>
+      <label id="proj-pri-l">{t('Priority')}</label>
       <div class="seg" role="group" aria-labelledby="proj-pri-l">
-        {['None', 'Low', 'Medium', 'High'].map((label, i) => (
+        {[t('None'), t('Low'), t('Medium'), t('High')].map((label, i) => (
           <button key={label} type="button" class="seg-btn" aria-pressed={(value ?? 0) === i} onClick={() => onChange(i as 0 | 1 | 2 | 3)}>{label}</button>
         ))}
       </div>
@@ -73,10 +74,10 @@ export function PriorityField({ value, onChange }: { value: number | undefined; 
 export function StartDateField({ value, due, onChange }: { value: string | undefined; due?: string; onChange: (d: string | undefined) => void }) {
   return (
     <div class="field">
-      <label for="proj-start">Start <Optional /></label>
+      <label for="proj-start">{t('Start time')} <Optional /></label>
       <div class="inline-add">
         <input id="proj-start" class="ctl date-ctl" type="date" max={due || undefined} value={value ?? ''} onInput={(e) => onChange(e.currentTarget.value || undefined)} />
-        {value && <button type="button" class="btn ghost" aria-label="Clear start date" onClick={() => onChange(undefined)}>Clear</button>}
+        {value && <button type="button" class="btn ghost" aria-label={t('Clear start date')} onClick={() => onChange(undefined)}>{t('Clear')}</button>}
       </div>
     </div>
   );
@@ -90,9 +91,9 @@ export function StepsField({ label, items, placeholder, onChange }: {
 }) {
   const [text, setText] = useState('');
   const add = () => {
-    const t = text.trim().slice(0, 120);
-    if (!t) return;
-    onChange([...items, { id: newId(), text: t, done: false }]);
+    const tsk = text.trim().slice(0, 120);
+    if (!tsk) return;
+    onChange([...items, { id: newId(), text: tsk, done: false }]);
     setText('');
   };
   return (
@@ -106,13 +107,13 @@ export function StepsField({ label, items, placeholder, onChange }: {
                 <input type="checkbox" checked={it.done} onChange={() => onChange(items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)))} />{' '}
                 <span class={it.done ? 'done' : ''}>{it.text}</span>
               </label>
-              <button type="button" class="mini" aria-label={`Remove ${it.text}`} onClick={() => onChange(items.filter((x) => x.id !== it.id))}><Icon name="x" size={14} /></button>
+              <button type="button" class="mini" aria-label={t('Remove {text}', { text: it.text })} onClick={() => onChange(items.filter((x) => x.id !== it.id))}><Icon name="x" size={14} /></button>
             </li>
           ))}
         </ul>
       )}
       <input
-        class="ctl" type="text" maxLength={120} autocomplete="off" aria-label={`Add ${label}`} placeholder={placeholder} value={text}
+        class="ctl" type="text" maxLength={120} autocomplete="off" aria-label={t('Add {label}', { label })} placeholder={placeholder} value={text}
         onInput={(e) => setText(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
@@ -129,25 +130,25 @@ export function StepsField({ label, items, placeholder, onChange }: {
 export function TagsField({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
   const [text, setText] = useState('');
   const add = () => {
-    const t = text.trim().replace(/^#/, '').toLowerCase().slice(0, 24);
-    if (t && !value.includes(t)) onChange([...value, t]);
+    const tsk = text.trim().replace(/^#/, '').toLowerCase().slice(0, 24);
+    if (tsk && !value.includes(tsk)) onChange([...value, tsk]);
     setText('');
   };
   return (
     <div class="field">
-      <label for="proj-tags">Tags <Optional /></label>
+      <label for="proj-tags">{t('Tags')} <Optional /></label>
       {value.length > 0 && (
         <div class="chips tagrow">
-          {value.map((t) => (
-            <span class="area-chip" key={t}>
-              #{t}
-              <button type="button" class="mini" aria-label={`Remove tag ${t}`} onClick={() => onChange(value.filter((x) => x !== t))}><Icon name="x" size={12} /></button>
+          {value.map((tsk) => (
+            <span class="area-chip" key={tsk}>
+              #{tsk}
+              <button type="button" class="mini" aria-label={t('Remove tag {tsk}', { tsk })} onClick={() => onChange(value.filter((x) => x !== tsk))}><Icon name="x" size={12} /></button>
             </span>
           ))}
         </div>
       )}
       <input
-        id="proj-tags" class="ctl" type="text" maxLength={24} autocomplete="off" placeholder="Add a tag and press Enter" value={text}
+        id="proj-tags" class="ctl" type="text" maxLength={24} autocomplete="off" placeholder={t('Add a tag and press Enter')} value={text}
         onInput={(e) => setText(e.currentTarget.value)}
         onKeyDown={(e) => {
           if ((e.key === 'Enter' || e.key === ',') && !e.ctrlKey && !e.metaKey) {
@@ -167,7 +168,7 @@ export function LinksField({ value, onChange }: { value: ProjectLink[]; onChange
   const [error, setError] = useState('');
   const add = () => {
     const u = toHttpUrl(url);
-    if (!u) return setError('Enter a web address like https://example.com');
+    if (!u) return setError(t('Enter a web address like https://example.com'));
     onChange([...value, { id: newId(), label: (name.trim() || u.replace(/^https?:\/\//i, '')).slice(0, 60), url: u.slice(0, 500) }]);
     setName('');
     setUrl('');
@@ -182,21 +183,21 @@ export function LinksField({ value, onChange }: { value: ProjectLink[]; onChange
   };
   return (
     <div class="field">
-      <label for="proj-link-url">Links <Optional /></label>
+      <label for="proj-link-url">{t('Links')} <Optional /></label>
       {value.length > 0 && (
         <ul class="ms-list">
           {value.map((l) => (
             <li key={l.id}>
               <a class="link-btn" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>
-              <button type="button" class="mini" aria-label={`Remove link ${l.label}`} onClick={() => onChange(value.filter((x) => x.id !== l.id))}><Icon name="x" size={14} /></button>
+              <button type="button" class="mini" aria-label={t('Remove link {label}', { label: l.label })} onClick={() => onChange(value.filter((x) => x.id !== l.id))}><Icon name="x" size={14} /></button>
             </li>
           ))}
         </ul>
       )}
       <div class="inline-add">
-        <input class="ctl" type="text" maxLength={60} autocomplete="off" aria-label="Link name" placeholder="Name, e.g. Design doc" value={name} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={onKey} />
-        <input id="proj-link-url" class="ctl" type="text" inputMode="url" autocomplete="off" aria-label="Link address" placeholder="https://…" value={url} onInput={(e) => setUrl(e.currentTarget.value)} onKeyDown={onKey} />
-        <button type="button" class="btn" disabled={!url.trim()} onClick={add}>Add link</button>
+        <input class="ctl" type="text" maxLength={60} autocomplete="off" aria-label={t('Link name')} placeholder={t('Name, e.g. Design doc')} value={name} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={onKey} />
+        <input id="proj-link-url" class="ctl" type="text" inputMode="url" autocomplete="off" aria-label={t('Link address')} placeholder={t('https://…')} value={url} onInput={(e) => setUrl(e.currentTarget.value)} onKeyDown={onKey} />
+        <button type="button" class="btn" disabled={!url.trim()} onClick={add}>{t('Add link')}</button>
       </div>
       {error && <p class="err" role="alert">{error}</p>}
     </div>

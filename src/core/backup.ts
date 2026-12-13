@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Category, Entry, Goal, ID, Project, Reflection, Snapshot, Task } from './types';
 import { fold } from './activities';
 import { MIN } from './time';
@@ -24,7 +25,7 @@ export function toBackup(snap: Snapshot, now: number): string {
       exportedAt: new Date(now).toISOString(),
       categories: Object.values(snap.categories).filter((c) => !c.deleted),
       entries: Object.values(snap.entries).filter((e) => !e.deleted && e.source !== 'sample'),
-      tasks: Object.values(snap.tasks ?? {}).filter((t) => !t.deleted),
+      tasks: Object.values(snap.tasks ?? {}).filter((tsk) => !tsk.deleted),
       projects: Object.values(snap.projects ?? {}).filter((p) => !p.deleted),
       goals: Object.values(snap.goals ?? {}).filter((g) => !g.deleted),
       reflections: Object.values(snap.reflections ?? {}),
@@ -73,7 +74,7 @@ export function cleanEntry(raw: unknown, now: number): Entry | null {
     id,
     title: str(raw.title, 200),
     categoryId: typeof raw.categoryId === 'string' ? raw.categoryId : null,
-    tags: (Array.isArray(raw.tags) ? raw.tags : []).filter((t): t is string => typeof t === 'string').slice(0, 30),
+    tags: (Array.isArray(raw.tags) ? raw.tags : []).filter((tsk): tsk is string => typeof tsk === 'string').slice(0, 30),
     start,
     end,
     pauses,
@@ -117,7 +118,7 @@ export function parseCsv(text: string): string[][] {
 
 export function parseBackup(text: string, now: number, makeId: () => ID): ParseResult {
   const body = text.trim();
-  if (!body) return { ok: false, reason: 'The file is empty.' };
+  if (!body) return { ok: false, reason: t('The file is empty.') };
   if (body.startsWith('{')) return parseJson(body, now);
   return parseCsvFile(body, now, makeId);
 }
@@ -127,10 +128,10 @@ function parseJson(body: string, now: number): ParseResult {
   try {
     raw = JSON.parse(body);
   } catch {
-    return { ok: false, reason: 'That file isn’t valid JSON. Was it cut short?' };
+    return { ok: false, reason: t('That file isn’t valid JSON. Was it cut short?') };
   }
-  if (!isObj(raw) || raw.app !== 'tempo' || !Array.isArray(raw.entries)) return { ok: false, reason: 'This doesn’t look like a Tempo backup.' };
-  if (raw.entries.length > MAX_ENTRIES) return { ok: false, reason: 'That file has more entries than Tempo can import at once.' };
+  if (!isObj(raw) || raw.app !== 'tempo' || !Array.isArray(raw.entries)) return { ok: false, reason: t('This doesn’t look like a Tempo backup.') };
+  if (raw.entries.length > MAX_ENTRIES) return { ok: false, reason: t('That file has more entries than Tempo can import at once.') };
   let skipped = 0;
   const entries: Entry[] = [];
   const seen = new Set<string>();
@@ -167,7 +168,7 @@ function parseJson(body: string, now: number): ParseResult {
 
 function parseCsvFile(body: string, now: number, makeId: () => ID): ParseResult {
   const rows = parseCsv(body);
-  if (rows.length < 2) return { ok: false, reason: 'There are no rows in that file.' };
+  if (rows.length < 2) return { ok: false, reason: t('There are no rows in that file.') };
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const col = (name: string): number => head.indexOf(name);
   const entries: Entry[] = [];
@@ -192,7 +193,7 @@ function parseCsvFile(body: string, now: number, makeId: () => ID): ParseResult 
 
   // Tempo's own spreadsheet export.
   const iStart = col('start'), iEnd = col('end'), iTitle = col('title');
-  if (iStart < 0 || iTitle < 0) return { ok: false, reason: 'This doesn’t look like a Tempo file. A spreadsheet needs "start" and "title" columns.' };
+  if (iStart < 0 || iTitle < 0) return { ok: false, reason: t('This doesn’t look like a Tempo file. A spreadsheet needs "start" and "title" columns.') };
   const iCat = col('category'), iTags = col('tags'), iNote = col('note');
   for (const r of rows.slice(1)) {
     const start = Date.parse(r[iStart]);
@@ -277,7 +278,7 @@ export function planImport(snap: Snapshot, data: BackupData, opts: ImportOptions
   const live = Object.values(snap.entries).filter((e) => !e.deleted);
   const key = (e: Pick<Entry, 'start' | 'title'>): string => `${Math.floor(e.start / MIN)}|${fold(e.title)}`;
   const liveKeys = new Set(live.map(key));
-  const day = (t: number): number => Math.floor(t / 86_400_000);
+  const day = (tsk: number): number => Math.floor(tsk / 86_400_000);
   const byDay = new Map<number, Entry[]>();
   for (const e of live) byDay.set(day(e.start), [...(byDay.get(day(e.start)) ?? []), e]);
   const overlapsLive = (e: Entry): boolean => {

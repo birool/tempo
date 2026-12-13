@@ -1,3 +1,4 @@
+import { T, t, tn } from '../i18n';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -13,7 +14,7 @@ import { MIN, fmtDuration } from '../core/time';
 import type { Repeat, Task, TaskPriority } from '../core/types';
 import { TagInput } from './ComboInput';
 import { useModal } from './dialog';
-import { catColor, plural } from './helpers';
+import { catColor } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { ProjectCombo } from './ProjectCombo';
@@ -61,7 +62,7 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, flat, s
   // Phones: swipe right to tick it off, left to move it on. The buttons do the same for everyone else.
   const canMove = !!moveTo && moveTo.key !== task.day && !readonly && !task.done;
   const sw = useSwipe(
-    !readonly && !task.done ? () => { completeTask(task.id); ui.toast('Marked done', { label: 'Undo', run: () => completeTask(task.id) }); } : undefined,
+    !readonly && !task.done ? () => { completeTask(task.id); ui.toast(t('Marked done'), { label: t('Undo'), run: () => completeTask(task.id) }); } : undefined,
     canMove ? () => moveTask(task.id, (moveTo as NonNullable<typeof moveTo>).key) : undefined,
   );
 
@@ -92,21 +93,21 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, flat, s
     >
       {sw.active && (
         <>
-          <span class={`swipe-hint r${sw.ready === 'right' ? ' ready' : ''}`} aria-hidden="true"><Icon name="check" size={14} /> Done</span>
+          <span class={`swipe-hint r${sw.ready === 'right' ? ' ready' : ''}`} aria-hidden="true"><Icon name="check" size={14} /> {t('Done')}</span>
           {canMove && <span class={`swipe-hint l${sw.ready === 'left' ? ' ready' : ''}`} aria-hidden="true">{(moveTo as NonNullable<typeof moveTo>).label} <Icon name="right" size={14} /></span>}
         </>
       )}
       <div class={`task-line${sw.active ? ' swiping' : ''}`} style={sw.active ? { transform: `translateX(${sw.dx}px)` } : undefined}>
         <button
           type="button" class="tcheck" role="checkbox" aria-checked={task.done}
-          aria-label={`${task.done ? 'Reopen' : 'Mark done'}: ${task.title}`} onClick={() => completeTask(task.id)}
+          aria-label={(task.done ? t('Reopen: {title}', { title: task.title }) : t('Mark done: {title}', { title: task.title }))} onClick={() => completeTask(task.id)}
         >
           {task.done && <Icon name="check" size={13} />}
         </button>
         <button type="button" class="task-main" id={`task-main-${task.id}`} onClick={() => ui.openTask(task.id)} onKeyDown={onKeyDown}>
           <span class="task-title">{task.title}</span>
           <span class="task-meta">
-            {showDay && <span class={`tm day${task.day ? '' : ' none'}`}>{task.day ? fmtPlanDay(task.day, Date.now()) : 'No day'}</span>}
+            {showDay && <span class={`tm day${task.day ? '' : ' none'}`}>{task.day ? fmtPlanDay(task.day, Date.now()) : t('No day')}</span>}
             {task.at && <span class="tm time">{fmtClock(task.at)}</span>}
             {project && <span class="tm proj"><Icon name="folder" size={12} />{project.name}</span>}
             {cat && (
@@ -123,27 +124,27 @@ function TaskRow({ task, list, index, spent, tracking, moveTo, readonly, flat, s
             )}
             {task.repeat && <span class="tm" title={REPEAT_LABEL[task.repeat]}><Icon name="repeat" size={12} />{REPEAT_LABEL[task.repeat].replace('Every ', '')}</span>}
             {!!task.carried && task.carried > 0 && !task.done && (
-              <span class={`tm${task.carried >= 3 ? ' stale' : ''}`} title="Moved to a later day">Carried {task.carried}×</span>
+              <span class={`tm${task.carried >= 3 ? ' stale' : ''}`} title={t('Moved to a later day')}>{t('Carried {carried}×', { carried: task.carried })}</span>
             )}
-            {task.tags.slice(0, 3).map((t) => <span class="tm tag" key={t}>#{t}</span>)}
+            {task.tags.slice(0, 3).map((tsk) => <span class="tm tag" key={tsk}>#{tsk}</span>)}
           </span>
         </button>
         {sub.total > 0 && (
-          <button type="button" class="tm-steps" aria-expanded={steps} aria-label={`${sub.done} of ${plural(sub.total, 'step')} done. ${steps ? 'Hide' : 'Show'} steps`} onClick={() => setSteps(!steps)}>
+          <button type="button" class="tm-steps" aria-expanded={steps} aria-label={(steps ? tn(sub.total, '{done} of {n} step done. Hide steps', '{done} of {n} steps done. Hide steps', { done: sub.done }) : tn(sub.total, '{done} of {n} step done. Show steps', '{done} of {n} steps done. Show steps', { done: sub.done }))} onClick={() => setSteps(!steps)}>
             {sub.done}/{sub.total}
           </button>
         )}
         {!readonly && !task.done && (
           <span class="task-actions">
-            {!flat && <button type="button" class="mini hov" aria-label="Move up" title="Move up (Alt ↑)" disabled={index === 0} onClick={() => nudgeTask(list, task.id, -1)}><Icon name="up" size={14} /></button>}
-            {!flat && <button type="button" class="mini hov" aria-label="Move down" title="Move down (Alt ↓)" disabled={index === list.length - 1} onClick={() => nudgeTask(list, task.id, 1)}><Icon name="down" size={14} /></button>}
+            {!flat && <button type="button" class="mini hov" aria-label={t('Move up')} title={t('Move up (Alt ↑)')} disabled={index === 0} onClick={() => nudgeTask(list, task.id, -1)}><Icon name="up" size={14} /></button>}
+            {!flat && <button type="button" class="mini hov" aria-label={t('Move down')} title={t('Move down (Alt ↓)')} disabled={index === list.length - 1} onClick={() => nudgeTask(list, task.id, 1)}><Icon name="down" size={14} /></button>}
             {moveTo && moveTo.key !== task.day && (
-              <button type="button" class="mini hov hide-xs" aria-label={`Move to ${moveTo.label}`} title={`Move to ${moveTo.label}`} onClick={() => moveTask(task.id, moveTo.key)}><Icon name="right" size={14} /></button>
+              <button type="button" class="mini hov hide-xs" aria-label={t('Move to {label}', { label: moveTo.label })} title={t('Move to {label}', { label: moveTo.label })} onClick={() => moveTask(task.id, moveTo.key)}><Icon name="right" size={14} /></button>
             )}
             {tracking ? (
-              <button type="button" class="icon-btn stop sm" aria-label={`Stop timer for ${task.title}`} title="Stop and save" onClick={() => stopTimer()}><Icon name="stop" size={12} /></button>
+              <button type="button" class="icon-btn stop sm" aria-label={t('Stop timer for {title}', { title: task.title })} title={t('Stop and save')} onClick={() => stopTimer()}><Icon name="stop" size={12} /></button>
             ) : (
-              <button type="button" class="icon-btn play sm" aria-label={`Start timer for ${task.title}`} title="Start a timer for this" onClick={() => startTask(task)}><Icon name="play" size={12} /></button>
+              <button type="button" class="icon-btn play sm" aria-label={t('Start timer for {title}', { title: task.title })} title={t('Start a timer for this')} onClick={() => startTask(task)}><Icon name="play" size={12} /></button>
             )}
           </span>
         )}
@@ -213,12 +214,12 @@ export function TaskList({ day, tasks, moveTo, readonly, flat, showDay, hideProj
       }}
     >
       <ul class="tasks">
-        {tasks.map((t, i) => (
+        {tasks.map((tsk, i) => (
           <TaskRow
-            key={t.id} task={t} list={tasks} index={i} spent={spent.get(t.id) ?? 0} tracking={trackedId === t.id}
+            key={tsk.id} task={tsk} list={tasks} index={i} spent={spent.get(tsk.id) ?? 0} tracking={trackedId === tsk.id}
             moveTo={moveTo} readonly={readonly} flat={flat} showDay={showDay} hideProject={hideProject}
             dropMark={over === i ? 'before' : over === tasks.length && i === tasks.length - 1 ? 'after' : ''}
-            onDragStart={() => setFrom(t.id)} onDragEnd={reset}
+            onDragStart={() => setFrom(tsk.id)} onDragEnd={reset}
             onDragOver={(e: DragEvent) => {
               if (locked || !dragged) return;
               e.preventDefault();
@@ -274,13 +275,13 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact, project
 
   const submit = () => {
     if (!parsed.title) return;
-    const t = addTask({
+    const tsk = addTask({
       title: parsed.title, categoryId, tags: parsed.tags, day: parsed.day, estimate, at: parsed.at,
       priority: parsed.priority, repeat: parsed.repeat, projectId, newProject: parsed.newProject,
     });
-    if (!t) return;
+    if (!tsk) return;
     setText('');
-    if (parsed.day !== day) ui.toast(`Added to ${fmtPlanDay(parsed.day, Date.now())}`);
+    if (parsed.day !== day) ui.toast(t('Added to {fmtPlanDay}', { fmtPlanDay: fmtPlanDay(parsed.day, Date.now()) }));
   };
 
   const chips: string[] = [];
@@ -288,9 +289,9 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact, project
   if (estimate) chips.push(parsed.estimate ? fmtEstimate(estimate) : `${fmtEstimate(estimate)} (usual)`);
   if (parsed.priority) chips.push(PRIORITY_LABEL[parsed.priority]);
   if (project && !inProject) chips.push(`+${project.name}`);
-  if (parsed.newProject) chips.push(`New project “${parsed.newProject}”`);
+  if (parsed.newProject) chips.push(t('New project “{name}”', { name: parsed.newProject }));
   if (cat) chips.push(cat.name);
-  if (parsed.tags.length) chips.push(parsed.tags.map((t) => `#${t}`).join(' '));
+  if (parsed.tags.length) chips.push(parsed.tags.map((tsk) => `#${tsk}`).join(' '));
   if (parsed.repeat) chips.push(REPEAT_LABEL[parsed.repeat].toLowerCase());
 
   return (
@@ -299,7 +300,7 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact, project
         <Icon name="plus" size={16} />
         <input
           ref={input} class="qa-input" type="text" maxLength={200} autocomplete="off" aria-label={label} value={text}
-          placeholder={placeholder ?? 'Add a task'} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          placeholder={placeholder ?? t('Add a task')} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.isComposing) {
@@ -312,11 +313,11 @@ export function QuickAdd({ day, placeholder, label, focusEvent, compact, project
           }}
         />
         {text.trim() && (
-          <button type="button" class="btn sm primary" disabled={!parsed.title} onClick={submit}>Add <kbd class="on-accent">↵</kbd></button>
+          <button type="button" class="btn sm primary" disabled={!parsed.title} onClick={submit}>{t('Add')} <kbd class="on-accent">↵</kbd></button>
         )}
       </div>
       {!text.trim() && focused && (
-        <p class="qa-hint">Try “call dentist tomorrow 30m !high #health”. Add a day, a length, !priority, #tag or @category.</p>
+        <p class="qa-hint">{t('Try “call dentist tomorrow 30m !high #health”. Add a day, a length, !priority, #tag or @category.')}</p>
       )}
       {text.trim() && parsed.title && (
         <div class="qa-preview" aria-live="polite">
@@ -336,22 +337,22 @@ export function Rollover() {
   const now = useNow(60_000);
   const late = overdueTasks(s.tasks(), todayKey(now));
   if (!late.length) return null;
-  const ids = late.map((t) => t.id);
-  const names = late.slice(0, 2).map((t) => t.title);
+  const ids = late.map((tsk) => tsk.id);
+  const names = late.slice(0, 2).map((tsk) => tsk.title);
   const more = late.length - names.length;
   return (
-    <div class="banner rollover" role="group" aria-label="Unfinished tasks from earlier">
+    <div class="banner rollover" role="group" aria-label={t('Unfinished tasks from earlier')}>
       <span>
         <Icon name="alert" size={16} />
         <span class="away-text">
-          <strong>{plural(late.length, 'task')} left over from earlier</strong>
-          <span class="ro-names">{names.join(', ')}{more > 0 ? ` and ${more} more` : ''}</span>
+          <strong>{tn(late.length, '{n} task left over from earlier', '{n} tasks left over from earlier')}</strong>
+          <span class="ro-names">{names.join(', ')}{more > 0 ? t(' and {n} more', { n: more }) : ''}</span>
         </span>
       </span>
       <span class="away-actions">
-        <button type="button" class="btn sm" onClick={() => carryOver(ids, todayKey(Date.now()))}>Today</button>
-        <button type="button" class="btn sm" onClick={() => carryOver(ids, tomorrowKey(Date.now()))}>Tomorrow</button>
-        <button type="button" class="btn sm ghost" onClick={() => carryOver(ids, null)}>To inbox</button>
+        <button type="button" class="btn sm" onClick={() => carryOver(ids, todayKey(Date.now()))}>{t('Today')}</button>
+        <button type="button" class="btn sm" onClick={() => carryOver(ids, tomorrowKey(Date.now()))}>{t('Tomorrow')}</button>
+        <button type="button" class="btn sm ghost" onClick={() => carryOver(ids, null)}>{t('To inbox')}</button>
       </span>
     </div>
   );
@@ -361,20 +362,20 @@ export function Rollover() {
 
 export function LinkedTask({ taskId, projectId }: { taskId: string | undefined; projectId?: string }) {
   const s = useData();
-  const t = taskId ? s.snap.tasks?.[taskId] : undefined;
-  const task = t && !t.deleted ? t : undefined;
+  const tsk = taskId ? s.snap.tasks?.[taskId] : undefined;
+  const task = tsk && !tsk.deleted ? tsk : undefined;
   const project = s.project(projectId ?? task?.projectId);
   if (!task && !project) return null;
   return (
     <div class="linked-task">
       {task ? <Icon name="plan" size={14} /> : <Icon name="folder" size={14} />}
       <span class="lt-text">
-        {task && <>For <strong>{task.title}</strong></>}
+        {task && <>{t('For')} <strong>{task.title}</strong></>}
         {task && project && ' · '}
         {project && <button type="button" class="link-btn proj-link" onClick={() => ui.openProject(project.id)}>{project.name}</button>}
       </span>
-      {task && !task.done && <button type="button" class="link-btn" onClick={() => completeTask(task.id)}>Mark done</button>}
-      {task && <button type="button" class="link-btn" onClick={() => ui.openTask(task.id)}>Open</button>}
+      {task && !task.done && <button type="button" class="link-btn" onClick={() => completeTask(task.id)}>{t('Mark done')}</button>}
+      {task && <button type="button" class="link-btn" onClick={() => ui.openTask(task.id)}>{t('Open')}</button>}
     </div>
   );
 }
@@ -388,7 +389,7 @@ export function TaskEditor() {
 }
 
 const ESTIMATES = [15, 30, 45, 60, 90, 120];
-const TIMES: [string, string][] = [['Morning', '09:00'], ['Midday', '12:00'], ['Afternoon', '15:00'], ['Evening', '19:00']];
+const TIMES: [string, string][] = [[T('Morning'), '09:00'], [T('Midday'), '12:00'], [T('Afternoon'), '15:00'], [T('Evening'), '19:00']];
 
 function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> } }) {
   const s = useData();
@@ -396,8 +397,8 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
   const close = () => ui.set({ taskEditor: null });
   const m = useModal(close);
   const existing = target.id === 'new' ? undefined : s.snap.tasks?.[target.id];
-  const [t, setT] = useState<Task>(() => existing ?? { ...makeTask('task-' + newId(), { title: '' }, 0, Date.now()), ...target.preset });
-  const [estText, setEstText] = useState(() => (t.estimate ? fmtEstimate(t.estimate) : ''));
+  const [tsk, setT] = useState<Task>(() => existing ?? { ...makeTask('task-' + newId(), { title: '' }, 0, Date.now()), ...target.preset });
+  const [estText, setEstText] = useState(() => (tsk.estimate ? fmtEstimate(tsk.estimate) : ''));
   const [stepText, setStepText] = useState('');
   const [error, setError] = useState('');
   const patch = (p: Partial<Task>) => setT((x) => ({ ...x, ...p }));
@@ -428,19 +429,19 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
   const addStep = () => {
     const text = stepText.trim().slice(0, 120);
     if (!text) return;
-    patch({ subtasks: [...t.subtasks, { id: newId(), text, done: false }] });
+    patch({ subtasks: [...tsk.subtasks, { id: newId(), text, done: false }] });
     setStepText('');
   };
 
   const save = () => {
-    if (!t.title.trim()) return setError('Give the task a name.');
-    if (estText.trim() && parseMinutes(estText) === null) return setError('Estimate looks like 45m or 1h 30m.');
-    const pending = stepText.trim() ? [...t.subtasks, { id: newId(), text: stepText.trim(), done: false }] : t.subtasks;
-    const fields = tidyTaskFields(t.fields, store.category(t.categoryId));
-    const { fields: _f, ...base } = t;
+    if (!tsk.title.trim()) return setError(t('Give the task a name.'));
+    if (estText.trim() && parseMinutes(estText) === null) return setError(t('Estimate looks like 45m or 1h 30m.'));
+    const pending = stepText.trim() ? [...tsk.subtasks, { id: newId(), text: stepText.trim(), done: false }] : tsk.subtasks;
+    const fields = tidyTaskFields(tsk.fields, store.category(tsk.categoryId));
+    const { fields: _f, ...base } = tsk;
     void _f;
     saveTaskEdit({ ...base, ...(fields ? { fields } : {}), subtasks: pending });
-    ui.toast(existing ? 'Task saved' : `Added to ${fmtPlanDay(t.day, Date.now())}`);
+    ui.toast(existing ? t('Task saved') : t('Added to {day}', { day: fmtPlanDay(tsk.day, Date.now()) }));
     close();
   };
 
@@ -451,59 +452,59 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
   };
 
   const dayButtons: { key: string | null; label: string }[] = [
-    { key: today, label: 'Today' },
-    { key: tomorrow, label: 'Tomorrow' },
-    { key: nextMonday, label: 'Next Monday' },
-    { key: null, label: 'Inbox' },
+    { key: today, label: t('Today') },
+    { key: tomorrow, label: t('Tomorrow') },
+    { key: nextMonday, label: t('Next Monday') },
+    { key: null, label: t('Inbox') },
   ];
 
   return (
     <dialog class="sheet" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-labelledby="task-dlg-title">
       <form class="dlg" noValidate onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }}>
         <header class="dlg-head">
-          <h2 id="task-dlg-title">{existing ? 'Edit task' : 'New task'}</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}><Icon name="x" /></button>
+          <h2 id="task-dlg-title">{existing ? t('Edit task') : t('New task')}</h2>
+          <button type="button" class="icon-btn" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>
         </header>
 
         <div class="field">
-          <label for="task-title">Task</label>
-          <input id="task-title" class="ctl" type="text" maxLength={160} autocomplete="off" autoFocus value={t.title} placeholder="What needs doing?" onInput={(e) => patch({ title: e.currentTarget.value })} />
+          <label for="task-title">{t('Task')}</label>
+          <input id="task-title" class="ctl" type="text" maxLength={160} autocomplete="off" autoFocus value={tsk.title} placeholder={t('What needs doing?')} onInput={(e) => patch({ title: e.currentTarget.value })} />
         </div>
 
         <div class="field">
-          <label id="task-day-l">When</label>
+          <label id="task-day-l">{t('When')}</label>
           <div class="seg" role="group" aria-labelledby="task-day-l">
             {dayButtons.map((d) => (
-              <button key={d.label} type="button" class={`seg-btn${t.day === d.key ? ' on' : ''}`} aria-pressed={t.day === d.key} onClick={() => patch({ day: d.key })}>{d.label}</button>
+              <button key={d.label} type="button" class={`seg-btn${tsk.day === d.key ? ' on' : ''}`} aria-pressed={tsk.day === d.key} onClick={() => patch({ day: d.key })}>{d.label}</button>
             ))}
-            <input class="ctl date-ctl" type="date" aria-label="Pick a date" value={t.day ?? ''} onInput={(e) => patch({ day: isDayKey(e.currentTarget.value) ? e.currentTarget.value : null })} />
+            <input class="ctl date-ctl" type="date" aria-label={t('Pick a date')} value={tsk.day ?? ''} onInput={(e) => patch({ day: isDayKey(e.currentTarget.value) ? e.currentTarget.value : null })} />
           </div>
         </div>
 
         <div class="field">
-          <label id="task-at-l">Start time <span class="opt-note">optional</span></label>
+          <label id="task-at-l">{t('Start time')} <span class="opt-note">{t('optional')}</span></label>
           <div class="seg" role="group" aria-labelledby="task-at-l">
             {TIMES.map(([label, hhmm]) => (
-              <button key={hhmm} type="button" class={`seg-btn${t.at === hhmm ? ' on' : ''}`} aria-pressed={t.at === hhmm} onClick={() => setAt(t.at === hhmm ? undefined : hhmm)}>{label} <span class="seg-sub">{fmtClock(hhmm)}</span></button>
+              <button key={hhmm} type="button" class={`seg-btn${tsk.at === hhmm ? ' on' : ''}`} aria-pressed={tsk.at === hhmm} onClick={() => setAt(tsk.at === hhmm ? undefined : hhmm)}>{t(label)} <span class="seg-sub">{fmtClock(hhmm)}</span></button>
             ))}
-            <input class="ctl time-ctl" type="time" step={300} aria-label="Pick a start time" value={t.at ?? ''} onInput={(e) => setAt(e.currentTarget.value || undefined)} />
+            <input class="ctl time-ctl" type="time" step={300} aria-label={t('Pick a start time')} value={tsk.at ?? ''} onInput={(e) => setAt(e.currentTarget.value || undefined)} />
           </div>
         </div>
 
         <div class="field">
-          <label for="task-est">How long <span class="opt-note">optional</span></label>
+          <label for="task-est">{t('How long')} <span class="opt-note">{t('optional')}</span></label>
           <div class="seg">
             {ESTIMATES.map((min) => (
-              <button key={min} type="button" class={`seg-btn${t.estimate === min ? ' on' : ''}`} aria-pressed={t.estimate === min} onClick={() => setEstimateText(t.estimate === min ? '' : fmtEstimate(min))}>{fmtEstimate(min)}</button>
+              <button key={min} type="button" class={`seg-btn${tsk.estimate === min ? ' on' : ''}`} aria-pressed={tsk.estimate === min} onClick={() => setEstimateText(tsk.estimate === min ? '' : fmtEstimate(min))}>{fmtEstimate(min)}</button>
             ))}
-            <input id="task-est" class="ctl est-ctl" type="text" inputMode="text" autocomplete="off" placeholder="Other, e.g. 1h 20m" value={estText} onInput={(e) => setEstimateText(e.currentTarget.value)} />
+            <input id="task-est" class="ctl est-ctl" type="text" inputMode="text" autocomplete="off" placeholder={t('Other, e.g. 1h 20m')} value={estText} onInput={(e) => setEstimateText(e.currentTarget.value)} />
           </div>
-          {existing && spent >= MIN && <p class="hint">{fmtDuration(spent)} tracked so far across {plural(sessions, 'session')}.</p>}
+          {existing && spent >= MIN && <p class="hint">{tn(sessions, '{fmtDuration} tracked so far across {n} session.', '{fmtDuration} tracked so far across {n} sessions.', { fmtDuration: fmtDuration(spent) })}</p>}
         </div>
 
        <ProjectCombo
         id="task-project"
-        value={t.projectId ?? null}
+        value={tsk.projectId ?? null}
         onChange={(id) => setT((x) => {
           const { projectId: _drop, ...rest } = x;
           void _drop;
@@ -520,44 +521,44 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
 
         <div class="grid2">
           <div class="field">
-            <label id="task-pri-l">Priority</label>
+            <label id="task-pri-l">{t('Priority')}</label>
             <div class="seg" role="group" aria-labelledby="task-pri-l">
               {([0, 1, 2] as TaskPriority[]).map((p) => (
-                <button key={p} type="button" class={`seg-btn${t.priority === p ? ' on' : ''}`} aria-pressed={t.priority === p} onClick={() => patch({ priority: p })}>{p === 0 ? 'None' : PRIORITY_LABEL[p]}</button>
+                <button key={p} type="button" class={`seg-btn${tsk.priority === p ? ' on' : ''}`} aria-pressed={tsk.priority === p} onClick={() => patch({ priority: p })}>{p === 0 ? t('None') : PRIORITY_LABEL[p]}</button>
               ))}
             </div>
           </div>
           <div class="field">
-            <label for="task-cat">Category</label>
-            <select id="task-cat" class="ctl select-ctl" value={t.categoryId ?? ''} onChange={(e) => patch({ categoryId: e.currentTarget.value || null })}>
-              <option value="">None</option>
+            <label for="task-cat">{t('Category')}</label>
+            <select id="task-cat" class="ctl select-ctl" value={tsk.categoryId ?? ''} onChange={(e) => patch({ categoryId: e.currentTarget.value || null })}>
+              <option value="">{t('None')}</option>
               {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
         </div>
 
-        <TaskFieldsEditor category={store.category(t.categoryId) } value={t.fields} onChange={(fields) => patch({ fields })} />
+        <TaskFieldsEditor category={store.category(tsk.categoryId) } value={tsk.fields} onChange={(fields) => patch({ fields })} />
 
         <div class="field">
-          <label for="task-steps">Steps <span class="opt-note">optional</span></label>
+          <label for="task-steps">{t('Steps')} <span class="opt-note">{t('optional')}</span></label>
           <ul class="ms-list">
-            {t.subtasks.map((x) => (
+            {tsk.subtasks.map((x) => (
               <li key={x.id}>
                 <label class="check-inline">
-                  <input type="checkbox" checked={x.done} onChange={() => patch({ subtasks: t.subtasks.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })} />
+                  <input type="checkbox" checked={x.done} onChange={() => patch({ subtasks: tsk.subtasks.map((y) => (y.id === x.id ? { ...y, done: !y.done } : y)) })} />
                   <span class={x.done ? 'done' : ''}>{x.text}</span>
                 </label>
-                <button type="button" class="mini" aria-label={`Remove ${x.text}`} onClick={() => patch({ subtasks: t.subtasks.filter((y) => y.id !== x.id) })}><Icon name="x" size={14} /></button>
+                <button type="button" class="mini" aria-label={t('Remove {text}', { text: x.text })} onClick={() => patch({ subtasks: tsk.subtasks.filter((y) => y.id !== x.id) })}><Icon name="x" size={14} /></button>
               </li>
             ))}
           </ul>
-          <input id="task-steps" class="ctl" type="text" maxLength={120} autocomplete="off" value={stepText} placeholder="Add a step and press Enter" onInput={(e) => setStepText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addStep(); } }} />
+          <input id="task-steps" class="ctl" type="text" maxLength={120} autocomplete="off" value={stepText} placeholder={t('Add a step and press Enter')} onInput={(e) => setStepText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addStep(); } }} />
         </div>
 
         <div class="grid2">
           <div class="field">
-            <label for="task-repeat">Repeat</label>
-            <select id="task-repeat" class="ctl select-ctl" value={t.repeat ?? ''} onChange={(e) => {
+            <label for="task-repeat">{t('Repeat')}</label>
+            <select id="task-repeat" class="ctl select-ctl" value={tsk.repeat ?? ''} onChange={(e) => {
               const v = e.currentTarget.value as Repeat | '';
               setT((x) => {
                 const { repeat: _drop, ...rest } = x;
@@ -565,31 +566,31 @@ function TaskDialog({ target }: { target: { id: string; preset?: Partial<Task> }
                 return v ? { ...rest, repeat: v, day: x.day ?? today } : rest;
               });
             }}>
-              <option value="">Doesn’t repeat</option>
+              <option value="">{t('Doesn’t repeat')}</option>
               {(Object.keys(REPEAT_LABEL) as Repeat[]).map((r) => <option key={r} value={r}>{REPEAT_LABEL[r]}</option>)}
             </select>
           </div>
           <div class="field">
-            <TagInput id="task-tags" tags={t.tags} onChange={(tags) => patch({ tags })} />
+            <TagInput id="task-tags" tags={tsk.tags} onChange={(tags) => patch({ tags })} />
           </div>
         </div>
 
         <div class="field">
-          <label for="task-notes">Notes <span class="opt-note">optional</span></label>
-          <textarea id="task-notes" class="ctl" rows={3} maxLength={4000} value={t.notes} placeholder="Links, context, what “done” looks like" onInput={(e) => patch({ notes: e.currentTarget.value })} />
+          <label for="task-notes">{t('Notes')} <span class="opt-note">{t('optional')}</span></label>
+          <textarea id="task-notes" class="ctl" rows={3} maxLength={4000} value={tsk.notes} placeholder={t('Links, context, what “done” looks like')} onInput={(e) => patch({ notes: e.currentTarget.value })} />
         </div>
 
         {existing && (
-          <label class="check-inline"><input type="checkbox" checked={t.done} onChange={(e) => patch({ done: e.currentTarget.checked, doneAt: e.currentTarget.checked ? Date.now() : undefined })} /> Mark this task as done</label>
+          <label class="check-inline"><input type="checkbox" checked={tsk.done} onChange={(e) => patch({ done: e.currentTarget.checked, doneAt: e.currentTarget.checked ? Date.now() : undefined })} /> {t('Mark this task as done')}</label>
         )}
 
         {error && <p class="err" role="alert">{error}</p>}
 
         <footer class="dlg-foot">
-          {existing && <button type="button" class="btn danger" onClick={remove}><Icon name="trash" size={15} /> Delete</button>}
+          {existing && <button type="button" class="btn danger" onClick={remove}><Icon name="trash" size={15} /> {t('Delete')}</button>}
           <span class="spacer" />
-          <button type="button" class="btn ghost" onClick={close}>Cancel</button>
-          <button type="submit" class="btn primary">{existing ? 'Save task' : 'Add task'} <kbd class="on-accent">{MOD} ↵</kbd></button>
+          <button type="button" class="btn ghost" onClick={close}>{t('Cancel')}</button>
+          <button type="submit" class="btn primary">{existing ? t('Save task') : t('Add task')} <kbd class="on-accent">{MOD} ↵</kbd></button>
         </footer>
       </form>
     </dialog>

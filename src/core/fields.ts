@@ -1,3 +1,4 @@
+import { locale } from '../i18n';
 import type { ChecklistItem, Entry, FieldData, FieldDef, FieldType, FieldValue, Task, TaskFields } from './types';
 
 /** Anything that has fields: a category, or a category merged with a task (see `resolveFields`). */
@@ -38,7 +39,7 @@ export function formatValue(f: FieldDef, v: FieldValue | undefined): string {
     }
     case 'date': {
       const d = new Date(`${v}T00:00:00`);
-      return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+      return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
     }
     default:
       return String(v);

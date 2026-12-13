@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { applyRoutine, fillGap, placeInboxItem, restGap } from '../actions';
 import { routineForGap } from '../core/routine';
@@ -28,17 +29,17 @@ export function GapPanel({ day }: { day: number }) {
   const around = (g: { start: number; end: number }) => {
     const before = entries.filter((e) => e.end !== null && Math.abs((e.end as number) - g.start) < 90_000)[0];
     const after = entries.filter((e) => Math.abs(e.start - g.end) < 90_000)[0];
-    return before && after ? `${entryName(before)} → ${entryName(after)}` : before ? `After ${entryName(before)}` : after ? `Before ${entryName(after)}` : '';
+    return before && after ? `${entryName(before)} → ${entryName(after)}` : before ? t('After {name}', { name: entryName(before) }) : after ? t('Before {name}', { name: entryName(after) }) : '';
   };
 
   return (
-    <section class="gap-panel" aria-label="Unrecorded time">
+    <section class="gap-panel" aria-label={t('Unrecorded time')}>
       <button type="button" class="gap-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="clock" size={14} />
-        <span>{gaps.length === 1 ? '1 unrecorded period' : `${gaps.length} unrecorded periods`}</span>
-        <span class="sub small">Not every minute needs an entry</span>
+        <span>{gaps.length === 1 ? t('1 unrecorded period') : t('{n} unrecorded periods', { n: gaps.length })}</span>
+        <span class="sub small">{t('Not every minute needs an entry')}</span>
         <span class="spacer" />
-        <span role="link" tabIndex={0} class="link-btn" onClick={(e) => { e.stopPropagation(); ui.openReconstruct(day); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); ui.openReconstruct(day); } }}>Recall what happened</span>
+        <span role="link" tabIndex={0} class="link-btn" onClick={(e) => { e.stopPropagation(); ui.openReconstruct(day); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); ui.openReconstruct(day); } }}>{t('Recall what happened')}</span>
         <Icon name={open ? 'up' : 'down'} size={14} />
       </button>
       {open && (
@@ -57,37 +58,37 @@ export function GapPanel({ day }: { day: number }) {
                 </div>
                 <div class="gap-acts">
                   {fromInbox.map((x) => (
-                    <button type="button" class="btn sm primary-soft" key={x.id} title="From your inbox. Opens so you can set the time." onClick={() => placeInboxItem(x.id, g)}>
+                    <button type="button" class="btn sm primary-soft" key={x.id} title={t('From your inbox. Opens so you can set the time.')} onClick={() => placeInboxItem(x.id, g)}>
                       <Icon name="plus" size={12} /> {entryName(x)}…
                     </button>
                   ))}
                   {sugg.map((x) => (
-                    <button type="button" class="btn sm" key={x.title + x.categoryId} title={`${x.reason}. Saved as an estimate.`} onClick={() => fillGap(g, x)}>
-                      {x.title || 'Same as before'}
+                    <button type="button" class="btn sm" key={x.title + x.categoryId} title={t('{reason}. Saved as an estimate.', { reason: x.reason })} onClick={() => fillGap(g, x)}>
+                      {x.title || t('Same as before')}
                     </button>
                   ))}
                   {routine && (
                     <button
                       type="button" class="btn sm primary-soft"
-                      title={`${routine.items.map((i) => i.title).join(', ')}. Saved as estimates; one Undo removes them all.`}
+                      title={t('{join}. Saved as estimates; one Undo removes them all.', { join: routine.items.map((i) => i.title).join(', ') })}
                       onClick={() => applyRoutine(routine)}
                     >
-                      Repeat {routine.label}
+                      {t('Repeat {label}', { label: routine.label })}
                     </button>
                   )}
-                  <button type="button" class="btn sm" onClick={() => restGap(g)}>Rest</button>
-                  <button type="button" class="btn sm" onClick={() => ui.openNew({ start: g.start, end: g.end, gap: true })}>Fill in…</button>
+                  <button type="button" class="btn sm" onClick={() => restGap(g)}>{t('Rest')}</button>
+                  <button type="button" class="btn sm" onClick={() => ui.openNew({ start: g.start, end: g.end, gap: true })}>{t('Fill in…')}</button>
                   <button
-                    type="button" class="btn sm ghost" aria-label={`Leave ${fmtTime(g.start)} to ${fmtTime(g.end)} unrecorded`}
-                    onClick={() => { setAsideGap(key); ui.toast('Left unrecorded', { label: 'Undo', run: () => restoreGap(key) }); }}
+                    type="button" class="btn sm ghost" aria-label={t('Leave {fmtTime} to {fmtTime2} unrecorded', { fmtTime: fmtTime(g.start), fmtTime2: fmtTime(g.end) })}
+                    onClick={() => { setAsideGap(key); ui.toast(t('Left unrecorded'), { label: t('Undo'), run: () => restoreGap(key) }); }}
                   >
-                    Leave it
+                    {t('Leave it')}
                   </button>
                 </div>
               </li>
             );
           })}
-          {hidden > 0 && <li class="sub small">and {hidden} more, shown on the timeline</li>}
+          {hidden > 0 && <li class="sub small">{t('and {hidden} more, shown on the timeline', { hidden })}</li>}
         </ul>
       )}
     </section>

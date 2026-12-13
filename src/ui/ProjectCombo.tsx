@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useState } from 'preact/hooks';
 import { ComboInput, type Item } from './ComboInput';
 import { addProject } from '../actions';
@@ -19,7 +20,7 @@ export interface ProjectOption {
  * Pick a project by typing: matching projects are listed, and a new name offers "Create …". The x clears it.
  * It holds no data of its own: the caller passes the projects and a function that creates one.
  */
-export function ProjectComboView({ id, value, projects, onChange, onCreate, label = 'Project' }: {
+export function ProjectComboView({ id, value, projects, onChange, onCreate, label = t('Project') }: {
   id: string;
   value: string | null;
   projects: ProjectOption[];
@@ -52,17 +53,17 @@ export function ProjectComboView({ id, value, projects, onChange, onCreate, labe
       .filter((p) => p.status !== 'done' || p.id === value)
       .filter((p) => !needle || p.name.toLowerCase().includes(needle))
       .slice(0, 8)
-      .map((p) => ({ value: p.id, label: p.name, color: p.color, hint: p.status === 'paused' ? 'Paused' : undefined }));
+      .map((p) => ({ value: p.id, label: p.name, color: p.color, hint: p.status === 'paused' ? t('Paused') : undefined }));
     const name = q.trim();
-    if (typed && name && !exact(name)) items.push({ value: name, label: `Create “${name}”`, create: true });
+    if (typed && name && !exact(name)) items.push({ value: name, label: t('Create “{name}”', { name }), create: true });
     return items;
   };
 
   return (
     <div class="field">
-      <label for={id}>{label} <span class="opt-note">optional</span></label>
+      <label for={id}>{label} <span class="opt-note">{t('optional')}</span></label>
       <ComboInput
-        id={id} value={text} ariaLabel={label} placeholder="Find or create a project" wrapperClass="combo combo-field" ctlClass="ctl"
+        id={id} value={text} ariaLabel={label} placeholder={t('Find or create a project')} wrapperClass="combo combo-field" ctlClass="ctl"
         before={<span class="combo-ico" aria-hidden="true"><Icon name="folder" size={15} /></span>}
         getItems={getItems}
         onChange={setText}

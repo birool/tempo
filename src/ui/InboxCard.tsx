@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { captureToInbox, deleteEntry } from '../actions';
 import { PART_LABEL, describeWindow, type DayPart } from '../core/inbox';
@@ -23,7 +24,7 @@ export function InboxCard() {
   if (!items.length && !open) {
     return (
       <div class="inbox-link">
-        <button type="button" class="link-btn" onClick={() => setOpen(true)}><Icon name="plus" size={13} /> Remember something to place later</button>
+        <button type="button" class="link-btn" onClick={() => setOpen(true)}><Icon name="plus" size={13} /> {t('Remember something to place later')}</button>
       </div>
     );
   }
@@ -31,23 +32,23 @@ export function InboxCard() {
     if (captureToInbox(text, part, day)) setText('');
   };
   return (
-    <section class="card panel inbox" aria-label="Capture inbox">
+    <section class="card panel inbox" aria-label={t('Capture inbox')}>
       <header class="inbox-head">
-        <h3 class="eyebrow">Inbox{items.length ? ` · ${items.length}` : ''}</h3>
-        <span class="sub small">Notes to place in your day later</span>
+        <h3 class="eyebrow">{(t('Inbox') + (items.length ? ` · ${items.length}` : ''))}</h3>
+        <span class="sub small">{t('Notes to place in your day later')}</span>
         <span class="spacer" />
-        {!items.length && <button type="button" class="link-btn" onClick={() => setOpen(false)}>Close</button>}
+        {!items.length && <button type="button" class="link-btn" onClick={() => setOpen(false)}>{t('Close')}</button>}
       </header>
       <div class="inbox-add">
-        <label class="sr" for="inbox-text">Remember something</label>
+        <label class="sr" for="inbox-text">{t('Remember something')}</label>
         <input
-          id="inbox-text" class="ctl" type="text" maxLength={160} autocomplete="off" value={text} placeholder="Went to the pharmacy"
+          id="inbox-text" class="ctl" type="text" maxLength={160} autocomplete="off" value={text} placeholder={t('Went to the pharmacy')}
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); add(); } }}
         />
-        <button type="button" class="btn sm primary" onClick={add} disabled={!text.trim()}>Save</button>
+        <button type="button" class="btn sm primary" onClick={add} disabled={!text.trim()}>{t('Save')}</button>
       </div>
-      <div class="seg inbox-parts" role="group" aria-label="Roughly when">
+      <div class="seg inbox-parts" role="group" aria-label={t('Roughly when')}>
         {PARTS.map((p) => (
           <button key={p} type="button" class={`seg-btn${part === p ? ' on' : ''}`} aria-pressed={part === p} onClick={() => setPart(p)}>{PART_LABEL[p]}</button>
         ))}
@@ -57,12 +58,12 @@ export function InboxCard() {
           {items.map((e) => (
             <li key={e.id}>
               <span class="swatch" style={{ background: catColor(s.category(e.categoryId)) }} />
-              <button type="button" class="inbox-main" onClick={() => ui.openEntry(e)} aria-label={`Place ${entryName(e)} in the day`}>
+              <button type="button" class="inbox-main" onClick={() => ui.openEntry(e)} aria-label={t('Place {entryName} in the day', { entryName: entryName(e) })}>
                 <span class="inbox-title">{entryName(e)}</span>
                 <span class="sub small">{describeWindow(e, now, s.snap.prefs)}</span>
               </button>
-              <button type="button" class="btn sm" onClick={() => ui.openEntry(e)}>Place…</button>
-              <button type="button" class="mini del" aria-label={`Remove ${entryName(e)}`} onClick={() => deleteEntry(e.id)}><Icon name="x" size={14} /></button>
+              <button type="button" class="btn sm" onClick={() => ui.openEntry(e)}>{t('Place…')}</button>
+              <button type="button" class="mini del" aria-label={t('Remove {entryName}', { entryName: entryName(e) })} onClick={() => deleteEntry(e.id)}><Icon name="x" size={14} /></button>
             </li>
           ))}
         </ul>

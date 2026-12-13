@@ -1,3 +1,4 @@
+import { locale, T, t, tn } from '../i18n';
 import { useMemo, useState } from 'preact/hooks';
 import { deleteProject, saveProjectEdit, setProjectStatus } from '../actions';
 import { store } from '../app';
@@ -6,7 +7,7 @@ import { HEALTH_LABEL, makeProject, projectOfEntry, projectStats, sortProjects, 
 import { fmtEstimate, fmtPlanDay, todayKey } from '../core/tasks';
 import { MIN, fmtDuration } from '../core/time';
 import type { Project, Task } from '../core/types';
-import { catColor, plural } from './helpers';
+import { catColor } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { QuickAdd, TaskList } from './Tasks';
@@ -17,16 +18,16 @@ import { ProjectForm, type ProjectDraft } from './ProjectForm';
 
 /* ---------- small pieces ---------- */
 
-const fmtDate = (key: string): string => new Date(key + 'T00:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' });
+const fmtDate = (key: string): string => new Date(key + 'T00:00:00').toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 
 /** "Due in 5 days", "2 days overdue", "Due Jan 15". */
 function dueText(p: Project, st: ProjectStats): string {
   if (!p.due || st.daysLeft === null) return '';
   const d = st.daysLeft;
-  if (d < 0) return `${plural(-d, 'day')} overdue`;
-  if (d === 0) return 'Due today';
-  if (d === 1) return 'Due tomorrow';
-  return d <= 21 ? `Due in ${d} days` : `Due ${fmtDate(p.due)}`;
+  if (d < 0) return tn(-d, '{n} day overdue', '{n} days overdue');
+  if (d === 0) return t('Due today');
+  if (d === 1) return t('Due tomorrow');
+  return d <= 21 ? t('Due in {d} days', { d }) : t('Due {date}', { date: fmtDate(p.due) });
 }
 
 function Health({ st }: { st: ProjectStats }) {
@@ -35,7 +36,7 @@ function Health({ st }: { st: ProjectStats }) {
 
 function Bar({ value, over }: { value: number; over?: boolean }) {
   return (
-    <div class={`pbar${over ? ' over' : ''}`} role="img" aria-label={`${Math.round(value * 100)}%`}>
+    <div class={`pbar${over ? ' over' : ''}`} role="img" aria-label={t('{round}%', { round: Math.round(value * 100) })}>
       <span style={{ width: `${Math.min(100, Math.round(value * 100))}%` }} />
     </div>
   );
@@ -43,16 +44,16 @@ function Bar({ value, over }: { value: number; over?: boolean }) {
 
 /** One line that says what a project needs, in the words a person would use. */
 function nudge(p: Project, st: ProjectStats): string {
-  if (p.status === 'done') return 'Finished. Nicely done.';
-  if (p.status === 'paused') return 'Paused. Nothing is expected of it until you resume.';
-  if (!st.total) return 'Add the first task to get it moving. A single next step is enough.';
-  if (!st.open) return 'Every task is done. Mark the project done, or add what comes next.';
-  if (st.overdue) return `${plural(st.overdue, 'task')} slipped past ${st.overdue === 1 ? 'its' : 'their'} day. Move ${st.overdue === 1 ? 'it' : 'them'} to a day that works.`;
-  if (st.health === 'overdue') return 'The due day has passed. Move the date, or finish what is left.';
-  if (st.health === 'at-risk') return st.unplanned ? `${plural(st.unplanned, 'task')} with no day yet and the due day is close. Plan them now.` : 'The due day is close and a lot is left. Focus on what matters most.';
-  if (st.health === 'idle') return 'Nothing has happened here for two weeks. Do one small thing, or pause it.';
-  if (st.unplanned === st.open) return 'None of the open tasks are planned for a day yet.';
-  return st.next ? `Next: ${st.next.title}` : '';
+  if (p.status === 'done') return t('Finished. Nicely done.');
+  if (p.status === 'paused') return t('Paused. Nothing is expected of it until you resume.');
+  if (!st.total) return t('Add the first task to get it moving. A single next step is enough.');
+  if (!st.open) return t('Every task is done. Mark the project done, or add what comes next.');
+  if (st.overdue) return tn(st.overdue, '{n} task slipped past its day. Move it to a day that works.', '{n} tasks slipped past their day. Move them to a day that works.');
+  if (st.health === 'overdue') return t('The due day has passed. Move the date, or finish what is left.');
+  if (st.health === 'at-risk') return st.unplanned ? tn(st.unplanned, '{n} task with no day yet and the due day is close. Plan them now.', '{n} tasks with no day yet and the due day is close. Plan them now.') : t('The due day is close and a lot is left. Focus on what matters most.');
+  if (st.health === 'idle') return t('Nothing has happened here for two weeks. Do one small thing, or pause it.');
+  if (st.unplanned === st.open) return t('None of the open tasks are planned for a day yet.');
+  return st.next ? t('Next: {title}', { title: st.next.title }) : '';
 }
 
 /* ---------- the list ---------- */
@@ -69,7 +70,7 @@ function ProjectCard({ p, st }: { p: Project; st: ProjectStats }) {
       </span>
       {st.total > 0 && <Bar value={st.progress} />}
       <span class="pc-meta">
-        {st.total > 0 ? <span>{st.done} of {plural(st.total, 'task')}</span> : <span>No tasks yet</span>}
+        {st.total > 0 ? <span>{tn(st.total, '{done} of {n} task', '{done} of {n} tasks', { done: st.done })}</span> : <span>{t('No tasks yet')}</span>}
         {due && <span class={st.daysLeft !== null && st.daysLeft < 0 ? 'bad' : ''}>{due}</span>}
         {st.spent >= MIN && <span>{fmtDuration(st.spent)}</span>}
         {areas.map((area) => (
@@ -84,7 +85,7 @@ function ProjectCard({ p, st }: { p: Project; st: ProjectStats }) {
   );
 }
 
-const IDEAS = ['Website relaunch', 'Trip planning', 'Learn something new', 'Home projects'];
+const IDEAS = [T('Website relaunch'), T('Trip planning'), T('Learn something new'), T('Home projects')];
 
 function ProjectList() {
   const s = useData();
@@ -104,7 +105,7 @@ function ProjectList() {
   const create = (d: ProjectDraft) => {
     const order = all.reduce((n, x) => Math.max(n, x.order), 0) + 1;
     const saved = saveProjectEdit(makeProject('proj-' + newId(), d.name, order, Date.now(), d));
-    ui.toast(`Created ${saved.name}`, { label: 'Open', run: () => ui.openProject(saved.id) });
+    ui.toast(t('Created {name}', { name: saved.name }), { label: t('Open'), run: () => ui.openProject(saved.id) });
   };
 
   return (
@@ -116,9 +117,9 @@ function ProjectList() {
 
       {!all.length && (
         <section class="card panel proj-empty">
-          <strong>Group work toward an outcome</strong>
-          <p class="sub">A project collects the tasks and time that belong together, then shows how far along it is. Start with one, or tap an idea.</p>
-          <div class="pills">{IDEAS.map((i) => <button type="button" class="pill" key={i} onClick={() => setPreset({ name: i, n: Date.now() })}><span class="pill-main">{i}</span></button>)}</div>
+          <strong>{t('Group work toward an outcome')}</strong>
+          <p class="sub">{t('A project collects the tasks and time that belong together, then shows how far along it is. Start with one, or tap an idea.')}</p>
+          <div class="pills">{IDEAS.map((i) => <button type="button" class="pill" key={i} onClick={() => setPreset({ name: t(i), n: Date.now() })}><span class="pill-main">{t(i)}</span></button>)}</div>
         </section>
       )}
 
@@ -128,7 +129,7 @@ function ProjectList() {
 
       {done.length > 0 && (
         <details class="done-sect">
-          <summary>Finished <span class="badge muted">{done.length}</span></summary>
+          <summary>{t('Finished')} <span class="badge muted">{done.length}</span></summary>
           <div class="pgrid">{done.map((p) => <ProjectCard key={p.id} p={p} st={stats.get(p.id) as ProjectStats} />)}</div>
         </details>
       )}
@@ -139,7 +140,7 @@ function ProjectList() {
 /* ---------- one project ---------- */
 
 function openSorted(tasks: Task[]): Task[] {
-  return tasks.filter((t) => !t.done).sort((a, b) => (a.day === null ? 1 : 0) - (b.day === null ? 1 : 0) || (a.day ?? '').localeCompare(b.day ?? '') || (a.at ?? '99').localeCompare(b.at ?? '99') || a.order - b.order);
+  return tasks.filter((tsk) => !tsk.done).sort((a, b) => (a.day === null ? 1 : 0) - (b.day === null ? 1 : 0) || (a.day ?? '').localeCompare(b.day ?? '') || (a.at ?? '99').localeCompare(b.at ?? '99') || a.order - b.order);
 }
 
 function ProjectDetail({ project: p }: { project: Project }) {
@@ -149,12 +150,12 @@ function ProjectDetail({ project: p }: { project: Project }) {
   const tasks = Object.values(s.snap.tasks ?? {});
   const entries = s.entries();
   const st = projectStats(p, tasks, entries, today, now);
-  const mine = tasks.filter((t) => !t.deleted && t.projectId === p.id);
+  const mine = tasks.filter((tsk) => !tsk.deleted && tsk.projectId === p.id);
   const open = openSorted(mine);
-  const done = mine.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
+  const done = mine.filter((tsk) => tsk.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0));
   const areas = s.areasOf(p);
   const cat = areas[0];
-  const tp = new Map(tasks.map((t) => [t.id, t.projectId]));
+  const tp = new Map(tasks.map((tsk) => [tsk.id, tsk.projectId]));
   const recent = entries.filter((e) => projectOfEntry(e, tp) === p.id).sort((a, b) => b.start - a.start).slice(0, 5);
   const due = dueText(p, st);
   const message = nudge(p, st);
@@ -162,15 +163,15 @@ function ProjectDetail({ project: p }: { project: Project }) {
 
   return (
     <div class="pdetail" style={{ '--c': catColor(cat) }}>
-      <button type="button" class="back" onClick={() => ui.openProject(null)}><Icon name="left" size={16} /> Projects</button>
+      <button type="button" class="back" onClick={() => ui.openProject(null)}><Icon name="left" size={16} /> {t('Projects')}</button>
 
       {editing ? (
-        <section class="card panel" aria-label="Edit project">
-          <h3 class="eyebrow">Edit project</h3>
+        <section class="card panel" aria-label={t('Edit project')}>
+          <h3 class="eyebrow">{t('Edit project')}</h3>
           <ProjectForm
             key={p.id} mode="edit" initial={p} categories={s.categories()} todayKey={today}
             onCreateArea={(n) => store.ensureCategory(n, Date.now()).id}
-            onSubmit={(d) => { saveProjectEdit({ ...p, ...d, order: p.order }); ui.toast('Project saved'); setEditing(false); }}
+            onSubmit={(d) => { saveProjectEdit({ ...p, ...d, order: p.order }); ui.toast(t('Project saved')); setEditing(false); }}
             onCancel={() => setEditing(false)} onDelete={() => deleteProject(p.id)}
           />
         </section>
@@ -191,25 +192,25 @@ function ProjectDetail({ project: p }: { project: Project }) {
             </span>
           </div>
           <div class="pd-actions">
-            <button type="button" class="btn sm" onClick={() => setEditing(true)}><Icon name="edit" size={14} /> Edit</button>
+            <button type="button" class="btn sm" onClick={() => setEditing(true)}><Icon name="edit" size={14} /> {t('Edit')}</button>
           </div>
         </header>
 
         <dl class="pr-stats pd-stats">
           <div>
-            <dt>Progress</dt>
-            <dd>{st.done}<span> of {st.total}</span></dd>
+            <dt>{t('Progress')}</dt>
+            <dd>{st.done}<span> {t('of {total}', { total: st.total })}</span></dd>
             <Bar value={st.progress} />
           </div>
           <div>
-            <dt>Time</dt>
-            <dd>{st.spent >= MIN ? fmtDuration(st.spent) : '0m'}{p.budget ? <span> of {fmtEstimate(p.budget)}</span> : null}</dd>
-            {st.budgetUsed !== null ? <Bar value={st.budgetUsed} over={st.budgetUsed > 1} /> : <span class="sub small">{st.spent >= MIN ? plural(recent.length, 'session') + ' recently' : 'Nothing tracked yet'}</span>}
+            <dt>{t('Time')}</dt>
+            <dd>{st.spent >= MIN ? fmtDuration(st.spent) : t('0m')}{p.budget ? <span> {t('of {fmtEstimate}', { fmtEstimate: fmtEstimate(p.budget) })}</span> : null}</dd>
+            {st.budgetUsed !== null ? <Bar value={st.budgetUsed} over={st.budgetUsed > 1} /> : <span class="sub small">{st.spent >= MIN ? tn(recent.length, '{n} session recently', '{n} sessions recently') : t('Nothing tracked yet')}</span>}
           </div>
           <div>
-            <dt>Open</dt>
+            <dt>{t('Open')}</dt>
             <dd>{st.open}</dd>
-            <span class="sub small">{st.overdue ? `${st.overdue} behind` : st.unplanned ? `${st.unplanned} with no day` : 'all planned'}</span>
+            <span class="sub small">{st.overdue ? t('{n} behind', { n: st.overdue }) : st.unplanned ? t('{n} with no day', { n: st.unplanned }) : t('all planned')}</span>
           </div>
         </dl>
 
@@ -217,18 +218,18 @@ function ProjectDetail({ project: p }: { project: Project }) {
         {p.notes && <p class="pd-notes">{p.notes}</p>}
                 {p.outcome && (
           <div class="pd-extra">
-            <h3 class="eyebrow">Desired outcome</h3>
+            <h3 class="eyebrow">{t('Desired outcome')}</h3>
             <p>{p.outcome}</p>
           </div>
         )}
 
         {p.startDate && (
-          <p class="sub small">Started: {fmtDate(p.startDate)}</p>
+          <p class="sub small">{t('Started: {fmtDate}', { fmtDate: fmtDate(p.startDate) })}</p>
         )}
 
         {p.priority !== undefined && p.priority > 0 && (
           <p class="sub small">
-            Priority: {['None', 'Low', 'Medium', 'High'][p.priority]}
+            {t('Priority: {v}', { v: [t('None'), t('Low'), t('Medium'), t('High')][p.priority] })}
           </p>
         )}
 
@@ -240,7 +241,7 @@ function ProjectDetail({ project: p }: { project: Project }) {
 
         {p.milestones?.length ? (
           <div class="pd-extra">
-            <h3 class="eyebrow">Milestones</h3>
+            <h3 class="eyebrow">{t('Milestones')}</h3>
             <ul class="recent">
               {p.milestones.map(item => (
                 <li key={item.id}>
@@ -253,7 +254,7 @@ function ProjectDetail({ project: p }: { project: Project }) {
 
         {p.links?.some(link => link.url) && (
           <div class="pd-extra">
-            <h3 class="eyebrow">Project links</h3>
+            <h3 class="eyebrow">{t('Project links')}</h3>
             <ul class="recent">
               {p.links.filter(link => link.url).map(link => (
                 <li key={link.id}>
@@ -271,17 +272,17 @@ function ProjectDetail({ project: p }: { project: Project }) {
 
       <section class="card panel">
         <div class="card-head">
-          <h3 class="eyebrow">Tasks</h3>
-          {open.length > 0 && <span class="sub small">soonest first</span>}
+          <h3 class="eyebrow">{t('Tasks')}</h3>
+          {open.length > 0 && <span class="sub small">{t('soonest first')}</span>}
         </div>
-        <QuickAdd day={null} projectId={p.id} label={`Add a task to ${p.name}`} placeholder={`Add a task to ${p.name}`} compact />
+        <QuickAdd day={null} projectId={p.id} label={t('Add a task to {name}', { name: p.name })} placeholder={t('Add a task to {name}', { name: p.name })} compact />
         <TaskList
           day={null} tasks={open} flat showDay hideProject moveTo={{ key: today, label: 'today' }}
-          empty={!mine.length ? <p class="sub small tt-empty">No tasks yet. Type one above. Add a day like “friday” or “tomorrow 3pm” to plan it as you go.</p> : undefined}
+          empty={!mine.length ? <p class="sub small tt-empty">{t('No tasks yet. Type one above. Add a day like “friday” or “tomorrow 3pm” to plan it as you go.')}</p> : undefined}
         />
         {done.length > 0 && (
           <details class="done-sect">
-            <summary>Done <span class="badge muted">{done.length}</span></summary>
+            <summary>{t('Done')} <span class="badge muted">{done.length}</span></summary>
             <TaskList day={null} tasks={done} readonly hideProject />
           </details>
         )}
@@ -289,11 +290,11 @@ function ProjectDetail({ project: p }: { project: Project }) {
 
       {recent.length > 0 && (
         <section class="card panel">
-          <h3 class="eyebrow">Recent work</h3>
+          <h3 class="eyebrow">{t('Recent work')}</h3>
           <ul class="recent">
             {recent.map((e) => (
               <li key={e.id}>
-                <span class="r-title">{e.title || store.category(e.categoryId)?.name || 'Untitled'}</span>
+                <span class="r-title">{e.title || store.category(e.categoryId)?.name || t('Untitled')}</span>
                 <span class="r-meta">{fmtPlanDay(todayKey(e.start), now)} · {fmtDuration(((e.end ?? now) - e.start))}</span>
               </li>
             ))}
@@ -302,9 +303,9 @@ function ProjectDetail({ project: p }: { project: Project }) {
       )}
 
       {p.status !== 'done' ? (
-        <button type="button" class="btn finish" onClick={() => setProjectStatus(p.id, 'done')}><Icon name="check" size={15} /> Mark project done</button>
+        <button type="button" class="btn finish" onClick={() => setProjectStatus(p.id, 'done')}><Icon name="check" size={15} /> {t('Mark project done')}</button>
       ) : (
-        <button type="button" class="btn" onClick={() => setProjectStatus(p.id, 'active')}>Reopen project</button>
+        <button type="button" class="btn" onClick={() => setProjectStatus(p.id, 'active')}>{t('Reopen project')}</button>
       )}
     </div>
   );
@@ -336,7 +337,7 @@ function ProjectDialog({ target }: { target: { id: string; preset?: Partial<Proj
   const save = (d: ProjectDraft) => {
     const order = existing ? existing.order : s.projects().reduce((n, x) => Math.max(n, x.order), 0) + 1;
     const saved = saveProjectEdit(existing ? { ...existing, ...d, order } : makeProject('proj-' + newId(), d.name, order, Date.now(), d));
-    ui.toast(existing ? 'Project saved' : `Created ${saved.name}`);
+    ui.toast(existing ? t('Project saved') : t('Created {name}', { name: saved.name }));
     close();
     if (!existing) ui.openProject(saved.id);
   };
@@ -345,8 +346,8 @@ function ProjectDialog({ target }: { target: { id: string; preset?: Partial<Proj
     <dialog class="sheet" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-labelledby="proj-dlg-title">
       <div class="dlg">
         <header class="dlg-head">
-          <h2 id="proj-dlg-title">{existing ? 'Edit project' : 'New project'}</h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}><Icon name="x" /></button>
+          <h2 id="proj-dlg-title">{existing ? t('Edit project') : t('New project')}</h2>
+          <button type="button" class="icon-btn" aria-label={t('Close')} onClick={close}><Icon name="x" /></button>
         </header>
         <ProjectForm
           narrow mode={existing ? 'edit' : 'new'} initial={initial} categories={s.categories()} todayKey={todayKey(now)}

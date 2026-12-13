@@ -168,3 +168,4 @@ dialog.palette { width: min(660px, calc(100vw - 24px)); margin: 12vh auto auto; 
 .focus-details, .focus-sub { color: var(--fg-3); }
 .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
 .actions.center { justify-content: center; margin-top: 26px; }
+.lang-btn { font-size: 12px; font-weight: 700; letter-spacing: .02em; }

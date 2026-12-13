@@ -1,3 +1,4 @@
+import { locale, t, tn } from '../i18n';
 import { threadKey } from './threads';
 import { DAY, HOUR, MIN, activeMs, addDays, dayChange, endOf, entriesInRange, fmtDuration, startOfDay, weekKey } from './time';
 import type { Category, Entry, Goal, GoalScope, ID } from './types';
@@ -135,12 +136,12 @@ export function periodStats(entries: Entry[], from: number, to: number, now: num
 /** Adds an entry's active time to the clock hour it happened in; breaks are not counted. */
 function spreadOverHours(e: Entry, now: number, from: number, to: number, hours: number[]): void {
   const f = Math.min(endOf(e, now), to);
-  for (let t = Math.max(e.start, from); t < f; ) {
-    const d = new Date(t);
+  for (let tsk = Math.max(e.start, from); tsk < f; ) {
+    const d = new Date(tsk);
     const hourEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime();
-    const end = Math.min(f, Math.max(hourEnd, t + 1));
-    hours[d.getHours()] += activeMs(e, now, t, end);
-    t = end;
+    const end = Math.min(f, Math.max(hourEnd, tsk + 1));
+    hours[d.getHours()] += activeMs(e, now, tsk, end);
+    tsk = end;
   }
 }
 
@@ -175,26 +176,26 @@ export function bestWindow(hours: number[], minTotal = 3 * HOUR): { start: numbe
 export const rotateHours = (hours: number[], by: number): number[] => hours.map((_, i) => hours[(i + by) % 24]);
 
 export function findings(cur: PeriodStats, prev: PeriodStats | null, categories: Map<ID, Category>, weekly = true, partial = false): Finding[] {
-  const ref = weekly ? (partial ? 'the same point last week' : 'the previous week') : 'the previous period';
+  const ref = weekly ? (partial ? t('the same point last week') : t('the previous week')) : t('the previous period');
   const out: Finding[] = [];
-  const name = (id: ID | null): string => (id ? categories.get(id)?.name ?? 'Uncategorised' : 'No category');
-  if (cur.total < 30 * MIN) return [{ id: 'thin', tone: 'note', text: 'Track a few more sessions and patterns will show up here.' }];
+  const name = (id: ID | null): string => (id ? categories.get(id)?.name ?? t('Uncategorised') : t('No category'));
+  if (cur.total < 30 * MIN) return [{ id: 'thin', tone: 'note', text: t('Track a few more sessions and patterns will show up here.') }];
 
   // Shares are of the waking day: rest (sleep) is shown on its own, so it cannot make "Personal" the headline every week.
   const top = cur.byCategory[0];
   if (top && cur.awake > 0) {
     const share = top.ms / cur.awake;
-    out.push({ id: 'top', tone: 'note', text: `${name(top.categoryId)} took ${pct(share)} of your ${cur.rest > 0 ? 'waking' : 'tracked'} time (${fmtDuration(top.ms)}).` });
+    out.push({ id: 'top', tone: 'note', text: (cur.rest > 0 ? t('{name} took {pct} of your waking time ({fmtDuration}).', { name: name(top.categoryId), pct: pct(share), fmtDuration: fmtDuration(top.ms) }) : t('{name} took {pct} of your tracked time ({fmtDuration}).', { name: name(top.categoryId), pct: pct(share), fmtDuration: fmtDuration(top.ms) })) });
   }
 
   if (cur.rest >= 3 * HOUR && cur.restDays >= 1) {
-    out.push({ id: 'rest', tone: 'note', text: `Rest averaged ${fmtDuration(cur.rest / cur.restDays)} on the ${cur.restDays === 1 ? 'day' : `${cur.restDays} days`} it was tracked.` });
+    out.push({ id: 'rest', tone: 'note', text: (cur.restDays === 1 ? t('Rest averaged {fmtDuration} on the day it was tracked.', { fmtDuration: fmtDuration(cur.rest) }) : t('Rest averaged {fmtDuration} on the {n} days it was tracked.', { fmtDuration: fmtDuration(cur.rest / cur.restDays), n: cur.restDays })) });
   }
 
   if (prev && prev.awake >= HOUR) {
     const diff = cur.awake - prev.awake;
     if (Math.abs(diff) >= 45 * MIN && Math.abs(diff) / prev.awake >= 0.15) {
-      out.push({ id: 'total', tone: diff > 0 ? 'good' : 'note', text: `${diff > 0 ? 'Up' : 'Down'} ${fmtDuration(Math.abs(diff))} awake time tracked on ${ref} (${fmtDuration(prev.awake)}).` });
+      out.push({ id: 'total', tone: diff > 0 ? 'good' : 'note', text: (diff > 0 ? t('Up {fmtDuration} awake time tracked on {ref} ({fmtDuration2}).', { fmtDuration: fmtDuration(Math.abs(diff)), ref, fmtDuration2: fmtDuration(prev.awake) }) : t('Down {fmtDuration} awake time tracked on {ref} ({fmtDuration2}).', { fmtDuration: fmtDuration(Math.abs(diff)), ref, fmtDuration2: fmtDuration(prev.awake) })) });
     }
     const prevBy = new Map(prev.byCategory.map((c) => [c.categoryId, c.ms]));
     let biggest: { id: ID | null; delta: number } | null = null;
@@ -207,32 +208,31 @@ export function findings(cur: PeriodStats, prev: PeriodStats | null, categories:
       if (cur.byCategory.some((x) => x.categoryId === c.categoryId)) continue;
       if (c.ms >= 90 * MIN && (!biggest || c.ms > Math.abs(biggest.delta))) biggest = { id: c.categoryId, delta: -c.ms };
     }
-    if (biggest) out.push({ id: 'shift', tone: biggest.delta > 0 ? 'good' : 'tip', text: `${name(biggest.id)} ${biggest.delta > 0 ? 'rose' : 'fell'} by ${fmtDuration(Math.abs(biggest.delta))} compared with ${ref}.` });
+    if (biggest) out.push({ id: 'shift', tone: biggest.delta > 0 ? 'good' : 'tip', text: (biggest.delta > 0 ? t('{name} rose by {fmtDuration} compared with {ref}.', { name: name(biggest.id), fmtDuration: fmtDuration(Math.abs(biggest.delta)), ref }) : t('{name} fell by {fmtDuration} compared with {ref}.', { name: name(biggest.id), fmtDuration: fmtDuration(Math.abs(biggest.delta)), ref })) });
   }
 
   const shiftH = Math.floor(dayChange() / 60);
   const win = bestWindow(rotateHours(cur.hours, shiftH));
-  if (win && win.share >= 0.4) out.push({ id: 'window', tone: 'tip', text: `${pct(win.share)} of your waking time falls between ${hh((win.start + shiftH) % 24)} and ${hh((win.end + shiftH) % 24)}. Protect that window for your most important work.` });
+  if (win && win.share >= 0.4) out.push({ id: 'window', tone: 'tip', text: t('{pct} of your waking time falls between {hh} and {hh2}. Protect that window for your most important work.', { pct: pct(win.share), hh: hh((win.start + shiftH) % 24), hh2: hh((win.end + shiftH) % 24) }) });
 
   if (cur.longest && cur.longest.ms >= 90 * MIN) {
-    const d = new Date(cur.longest.entry.start).toLocaleDateString([], { weekday: 'long' });
-    out.push({ id: 'longest', tone: 'good', text: `Your longest stretch was ${fmtDuration(cur.longest.ms)}${cur.longest.entry.title ? ` on ${cur.longest.entry.title}` : ''} on ${d}.` });
+    const d = new Date(cur.longest.entry.start).toLocaleDateString(locale(), { weekday: 'long' });
+    out.push({ id: 'longest', tone: 'good', text: (cur.longest.entry.title ? t('Your longest stretch was {fmtDuration} on {title}, on {d}.', { fmtDuration: fmtDuration(cur.longest.ms), title: cur.longest.entry.title, d }) : t('Your longest stretch was {fmtDuration} on {d}.', { fmtDuration: fmtDuration(cur.longest.ms), d })) });
   }
 
   if (cur.sessions >= 6 && cur.shortSessions / cur.sessions >= 0.4) {
-    out.push({ id: 'short', tone: 'tip', text: `${cur.shortSessions} of ${cur.sessions} sessions were under 10 minutes. Batching small tasks into one block tends to save the switching cost.` });
+    out.push({ id: 'short', tone: 'tip', text: t('{shortSessions} of {sessions} sessions were under 10 minutes. Batching small tasks into one block tends to save the switching cost.', { shortSessions: cur.shortSessions, sessions: cur.sessions }) });
   }
 
   if (weekly && cur.elapsedDays >= 3) {
     const missed = cur.elapsedDays - cur.trackedDays;
-    if (missed === 0 && cur.thinDays >= 2) out.push({ id: 'days', tone: 'note', text: `Every day has something, but ${cur.thinDays} of them hold under 3 hours, so the week reads lower than it was.` });
-    else if (missed === 0) out.push({ id: 'days', tone: 'good', text: `You tracked every day so far (${cur.trackedDays} of ${cur.elapsedDays}).` });
-    else if (missed >= 2) out.push({ id: 'days', tone: 'note', text: `${plural(missed, 'day')} with nothing tracked. Gaps make the totals read lower than your real week.` });
+    if (missed === 0 && cur.thinDays >= 2) out.push({ id: 'days', tone: 'note', text: t('Every day has something, but {thinDays} of them hold under 3 hours, so the week reads lower than it was.', { thinDays: cur.thinDays }) });
+    else if (missed === 0) out.push({ id: 'days', tone: 'good', text: t('You tracked every day so far ({trackedDays} of {elapsedDays}).', { trackedDays: cur.trackedDays, elapsedDays: cur.elapsedDays }) });
+    else if (missed >= 2) out.push({ id: 'days', tone: 'note', text: tn(missed, '{n} day with nothing tracked. Gaps make the totals read lower than your real week.', '{n} days with nothing tracked. Gaps make the totals read lower than your real week.') });
   }
   return out.slice(0, 5);
 }
 
-const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ---------- goals ---------- */
 
@@ -300,7 +300,7 @@ export function timeGoalProgress(goal: Goal, entries: Entry[], now: number): Goa
   const left = Math.max(0, target - amount);
   return {
     amount, target, fraction: Math.min(1, fraction), pace, history,
-    label: `${fmtAmount(goal, amount)} of ${fmtAmount(goal, goal.amount)}${unitName(goal.metric, goal.amount)}`,
+    label: t('{fmtAmount} of {fmtAmount2}{unitName}', { fmtAmount: fmtAmount(goal, amount), fmtAmount2: fmtAmount(goal, goal.amount), unitName: unitName(goal.metric, goal.amount) }),
     remaining: left <= 0 ? 'Reached' : `${fmtAmount(goal, left)}${unitName(goal.metric, left)} to go`,
   };
 }
@@ -365,25 +365,25 @@ export function reportText(opts: {
   reflection?: { wentWell: string; change: string };
 }): string {
   const { stats, categories } = opts;
-  const name = (id: ID | null): string => (id ? categories.get(id)?.name ?? 'Uncategorised' : 'No category');
+  const name = (id: ID | null): string => (id ? categories.get(id)?.name ?? t('Uncategorised') : t('No category'));
   const lines: string[] = [`${opts.title} · ${opts.range}`, ''];
-  lines.push(`Tracked: ${fmtDuration(stats.total)} over ${plural(stats.sessions, 'session')}${opts.prev && opts.prev.total ? ` (previous: ${fmtDuration(opts.prev.total)})` : ''}`);
-  if (stats.rest >= MIN) lines.push(`Awake: ${fmtDuration(stats.awake)} · Rest: ${fmtDuration(stats.rest)}`);
-  if (stats.breaks >= MIN) lines.push(`Breaks: ${fmtDuration(stats.breaks)}`);
+  lines.push(tn(stats.sessions, 'Tracked: {fmtDuration} over {n} session', 'Tracked: {fmtDuration} over {n} sessions', { fmtDuration: fmtDuration(stats.total) }) + (opts.prev && opts.prev.total ? t(' (previous: {fmtDuration})', { fmtDuration: fmtDuration(opts.prev.total) }) : ''));
+  if (stats.rest >= MIN) lines.push(t('Awake: {fmtDuration} · Rest: {fmtDuration2}', { fmtDuration: fmtDuration(stats.awake), fmtDuration2: fmtDuration(stats.rest) }));
+  if (stats.breaks >= MIN) lines.push(t('Breaks: {fmtDuration}', { fmtDuration: fmtDuration(stats.breaks) }));
   if (stats.byCategory.length) {
     lines.push('', stats.rest >= MIN ? 'Where your waking time went' : 'Where it went');
-    for (const c of stats.byCategory.slice(0, 8)) lines.push(`- ${name(c.categoryId)}: ${fmtDuration(c.ms)} (${pct(c.ms / Math.max(1, stats.awake))})`);
+    for (const c of stats.byCategory.slice(0, 8)) lines.push(t('- {name}: {fmtDuration} ({pct})', { name: name(c.categoryId), fmtDuration: fmtDuration(c.ms), pct: pct(c.ms / Math.max(1, stats.awake)) }));
   }
   if (stats.byWork.length) {
-    lines.push('', 'Biggest activities');
-    for (const w of stats.byWork.slice(0, 5)) lines.push(`- ${w.title}: ${fmtDuration(w.ms)}`);
+    lines.push('', t('Biggest activities'));
+    for (const w of stats.byWork.slice(0, 5)) lines.push(t('- {title}: {fmtDuration}', { title: w.title, fmtDuration: fmtDuration(w.ms) }));
   }
-  if (opts.goalLines.length) lines.push('', 'Goals', ...opts.goalLines.map((g) => `- ${g}`));
-  if (opts.finds.length && opts.finds[0].id !== 'thin') lines.push('', 'What stood out', ...opts.finds.map((f) => `- ${f.text}`));
+  if (opts.goalLines.length) lines.push('', t('Goals'), ...opts.goalLines.map((g) => `- ${g}`));
+  if (opts.finds.length && opts.finds[0].id !== 'thin') lines.push('', t('What stood out'), ...opts.finds.map((f) => `- ${f.text}`));
   if (opts.reflection && (opts.reflection.wentWell || opts.reflection.change)) {
-    lines.push('', 'Reflection');
-    if (opts.reflection.wentWell) lines.push(`- Went well: ${opts.reflection.wentWell}`);
-    if (opts.reflection.change) lines.push(`- To change: ${opts.reflection.change}`);
+    lines.push('', t('Reflection'));
+    if (opts.reflection.wentWell) lines.push(t('- Went well: {wentWell}', { wentWell: opts.reflection.wentWell }));
+    if (opts.reflection.change) lines.push(t('- To change: {change}', { change: opts.reflection.change }));
   }
   return lines.join('\n');
 }

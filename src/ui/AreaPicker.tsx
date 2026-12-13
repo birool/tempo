@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { useData } from './hooks';
 import { catColor } from './helpers';
@@ -23,7 +24,7 @@ export function AreaPicker({ value, onChange, onCreate }: {
   };
   return (
     <div class="areas">
-      <div class="chips" role="group" aria-label="Areas">
+      <div class="chips" role="group" aria-label={t('Areas')}>
         {shown.map((c) => (
           <button key={c.id} type="button" class="area-chip" aria-pressed={value.includes(c.id)} onClick={() => toggle(c.id)}>
             <i class="swatch" style={{ background: catColor(c) }} />
@@ -34,12 +35,12 @@ export function AreaPicker({ value, onChange, onCreate }: {
       </div>
       <div class="area-add">
         <input
-          class="ctl" type="text" maxLength={40} value={q} autocomplete="off" aria-label="Find or add an area"
-          placeholder={all.length > 8 ? 'Find or add an area' : 'Add a new area'}
+          class="ctl" type="text" maxLength={40} value={q} autocomplete="off" aria-label={t('Find or add an area')}
+          placeholder={all.length > 8 ? t('Find or add an area') : t('Add a new area')}
           onInput={(e) => setQ(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } }}
         />
-        {q.trim() && <button type="button" class="btn sm" onClick={add}>Add</button>}
+        {q.trim() && <button type="button" class="btn sm" onClick={add}>{t('Add')}</button>}
       </div>
     </div>
   );

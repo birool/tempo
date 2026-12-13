@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { Category, Entry, ID } from './types';
 import { fold } from './activities';
 import { guessCategory } from './reconstruct';
@@ -90,7 +91,7 @@ const TR_PAST = /(?:dim|dum|tim|tum|dik|duk|tik|tuk)$/;
 
 export function interpret(transcript: string, ctx: VoiceContext): VoiceIntent {
   const original = transcript.trim().replace(/[.!?]+$/g, '');
-  if (!original) return { kind: 'none', reason: 'I didn’t catch anything.' };
+  if (!original) return { kind: 'none', reason: t('I didn’t catch anything.') };
   let f = fold(original);
   const ago = readAgo(f);
   if (ago) f = ago.rest;
@@ -101,17 +102,17 @@ export function interpret(transcript: string, ctx: VoiceContext): VoiceIntent {
   const toks = words(f);
   const isStop = STOP_PHRASES.some((re) => re.test(f)) || (toks.length <= 3 && STOP.has(toks[0]) && !(toks.length > 1 && /^(?:smoking|using)$/.test(toks[1])));
   if (isStop) {
-    if (!running) return { kind: 'none', reason: 'Nothing is running to stop.' };
+    if (!running) return { kind: 'none', reason: t('Nothing is running to stop.') };
     return { kind: 'stop', ...(ago ? { agoMin: ago.minutes } : {}) };
   }
   if (PAUSE.some((re) => re.test(f))) {
-    if (!running) return { kind: 'none', reason: 'Nothing is running to pause.' };
-    if (paused) return { kind: 'none', reason: 'It is already paused.' };
+    if (!running) return { kind: 'none', reason: t('Nothing is running to pause.') };
+    if (paused) return { kind: 'none', reason: t('It is already paused.') };
     return { kind: 'pause' };
   }
   if (RESUME.some((re) => re.test(f))) {
-    if (!running) return { kind: 'none', reason: 'Nothing is running to resume.' };
-    if (!paused) return { kind: 'none', reason: 'It isn’t paused.' };
+    if (!running) return { kind: 'none', reason: t('Nothing is running to resume.') };
+    if (!paused) return { kind: 'none', reason: t('It isn’t paused.') };
     return { kind: 'resume' };
   }
 
@@ -140,7 +141,7 @@ export function interpret(transcript: string, ctx: VoiceContext): VoiceIntent {
 
   // Turkish endings: "<x> baslat/basla/basliyorum", "<x>'e geciyorum".
   rest = rest.replace(/\s+(?:basla|baslat|basliyorum|basliyoruz|baslayalim|basladim)$/g, '').replace(/\s+(?:geciyorum|geciyoruz|gectim)$/g, '').trim();
-  if (!rest || /^(?:start|starting|begin|beginning|switch|switching|next|now|go|going|baslat|basla)$/.test(rest)) return { kind: 'none', reason: 'What are you starting? Try “start reading”.' };
+  if (!rest || /^(?:start|starting|begin|beginning|switch|switching|next|now|go|going|baslat|basla)$/.test(rest)) return { kind: 'none', reason: t('What are you starting? Try “start reading”.') };
 
   // Map the cleaned folded words back onto the original wording so Turkish letters survive.
   const origWords = words(original.replace(/[,;]+/g, ' ').replace(/['’]/g, ' '));
@@ -156,7 +157,7 @@ export function interpret(transcript: string, ctx: VoiceContext): VoiceIntent {
   // "çalışmaya" -> "çalışma": the dative ending of an infinitive is not part of the activity.
   if (tokens.length) tokens = [...tokens.slice(0, -1), tokens[tokens.length - 1].replace(/(ma|me)(ya|ye)$/i, '$1')];
   title = cap(tokens.join(' '));
-  if (!title || title.length < 2) return { kind: 'none', reason: 'I couldn’t tell what to start.' };
+  if (!title || title.length < 2) return { kind: 'none', reason: t('I couldn’t tell what to start.') };
   const g = guessCategory(title, ctx.categories, ctx.entries);
   return { kind: 'start', title, categoryId: g.categoryId, ...(ago ? { agoMin: ago.minutes } : {}) };
 }
@@ -168,14 +169,17 @@ export function describeIntent(intent: VoiceIntent, ctx: VoiceContext): { headli
   switch (intent.kind) {
     case 'start': {
       const c = cat(intent.categoryId);
-      const switching = run ? `Switch from “${run.title || 'Untitled'}” to` : 'Start';
-      const when = intent.agoMin ? `, started ${intent.agoMin} min ago` : '';
-      return { headline: `${switching} “${intent.title}”${when}`, detail: c ? c : 'No category' };
+      const ago = intent.agoMin;
+      const from = run ? run.title || t('Untitled') : '';
+      const headline = run
+        ? (ago ? t('Switch from “{from}” to “{title}”, started {n} min ago', { from, title: intent.title, n: ago }) : t('Switch from “{from}” to “{title}”', { from, title: intent.title }))
+        : (ago ? t('Start “{title}”, started {n} min ago', { title: intent.title, n: ago }) : t('Start “{title}”'  , { title: intent.title }));
+      return { headline, detail: c ? c : t('No category') };
     }
-    case 'stop': return { headline: `Stop “${run?.title || 'the timer'}”${intent.agoMin ? `, ${intent.agoMin} min ago` : ''}` };
-    case 'pause': return { headline: `Pause “${run?.title || 'the timer'}”` };
-    case 'resume': return { headline: `Resume “${run?.title || 'the timer'}”` };
-    case 'recall': return { headline: 'Review this in Recall your day', detail: 'It mentions times or the past, so you’ll see what it understood before anything is saved.' };
+    case 'stop': { const title = run?.title || t('the timer'); return { headline: intent.agoMin ? t('Stop “{title}”, {n} min ago', { title, n: intent.agoMin }) : t('Stop “{title}”', { title }) }; }
+    case 'pause': return { headline: t('Pause “{v}”', { v: run?.title || t('the timer') }) };
+    case 'resume': return { headline: t('Resume “{v}”', { v: run?.title || t('the timer') }) };
+    case 'recall': return { headline: t('Review this in Recall your day'), detail: t('It mentions times or the past, so you’ll see what it understood before anything is saved.') };
     default: return { headline: intent.reason };
   }
 }

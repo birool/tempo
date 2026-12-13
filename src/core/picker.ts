@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { fold, libraryOf } from './activities';
 import { COMMON, hourWeight, windowHours } from './catalog';
 import { suggestStarts } from './suggest';
@@ -44,7 +45,7 @@ const commonItems = (categories: Category[], hour: number, lang: 'en' | 'tr'): P
     const title = lang === 'tr' ? a.tr : a.name;
     return {
       key: `common|${a.name}`, title, categoryId: cat?.id ?? null, categoryName: cat?.name ?? a.category, source: 'common' as const,
-      typicalMin: a.typicalMin, score: hourWeight(a, hour) * (1 + (1 - windowHours(a) / 24)), reason: 'Common at this time of day',
+      typicalMin: a.typicalMin, score: hourWeight(a, hour) * (1 + (1 - windowHours(a) / 24)), reason: t('Common at this time of day'),
     };
   });
 
@@ -61,18 +62,18 @@ export function pickerItems(entries: Entry[], categories: Category[], now: numbe
 
   const yours: PickItem[] = suggestStarts(entries, now, 24).map((s) => ({
     key: `yours|${s.key}`, title: s.title || catName(s.categoryId), categoryId: s.categoryId, categoryName: catName(s.categoryId), source: 'yours' as const,
-    data: s.data, tags: s.tags, ...(s.projectId ? { projectId: s.projectId } : {}), score: 2 + s.score, reason: 'From your own days',
+    data: s.data, tags: s.tags, ...(s.projectId ? { projectId: s.projectId } : {}), score: 2 + s.score, reason: t('From your own days'),
   }));
   // What has tended to come next, so the likeliest follow-up is first when something has just ended or is about to.
   const next: PickItem[] = opts.after
     ? usualNext(entries, opts.after).map((n) => ({
         key: `yours|next|${fold(n.title)}`, title: n.title, categoryId: n.categoryId, categoryName: catName(n.categoryId), source: 'yours' as const,
-        data: n.data, tags: n.tags, ...(n.projectId ? { projectId: n.projectId } : {}), score: 6 + n.count / 100, reason: `After “${opts.after}” you usually do this (${n.count} times)`,
+        data: n.data, tags: n.tags, ...(n.projectId ? { projectId: n.projectId } : {}), score: 6 + n.count / 100, reason: t('After “{after}” you usually do this ({count} times)', { after: opts.after, count: n.count }),
       }))
     : [];
   const library: PickItem[] = libraryOf(categories).map(({ category, activity }) => ({
     key: `library|${category.id}|${activity.id}`, title: activity.name, categoryId: category.id, categoryName: category.name, source: 'library' as const,
-    ...(activity.typicalMin ? { typicalMin: activity.typicalMin } : {}), score: 0.9, reason: 'In your activity library',
+    ...(activity.typicalMin ? { typicalMin: activity.typicalMin } : {}), score: 0.9, reason: t('In your activity library'),
   }));
   const common = commonItems(categories, hour, lang);
 
@@ -110,9 +111,9 @@ export function pickerItems(entries: Entry[], categories: Category[], now: numbe
   let matches: PickItem[] = [];
   let custom: string | null = null;
   if (q) {
-    const threadItems: PickItem[] = buildThreads(entries).map((t) => ({
-      key: `yours|${t.key}`, title: t.title, categoryId: t.categoryId, categoryName: catName(t.categoryId), source: 'yours' as const,
-      data: t.last.data, tags: t.last.tags, ...(t.last.projectId ? { projectId: t.last.projectId } : {}), score: 2, reason: 'From your own days',
+    const threadItems: PickItem[] = buildThreads(entries).map((tsk) => ({
+      key: `yours|${tsk.key}`, title: tsk.title, categoryId: tsk.categoryId, categoryName: catName(tsk.categoryId), source: 'yours' as const,
+      data: tsk.last.data, tags: tsk.last.tags, ...(tsk.last.projectId ? { projectId: tsk.last.projectId } : {}), score: 2, reason: t('From your own days'),
     }));
     const rank = (item: PickItem): number => {
       const common1 = COMMON.find((a) => fold(a.name) === fold(item.title) || fold(a.tr) === fold(item.title));
@@ -149,7 +150,7 @@ export function commonMatch(categories: Category[], title: string): PickItem | n
   const a = COMMON.find((x) => terms(x).includes(k));
   if (!a) return null;
   const cat = byName(categories, a.category);
-  return { key: `common|${a.name}`, title: title.trim(), categoryId: cat?.id ?? null, categoryName: cat?.name ?? a.category, source: 'common', typicalMin: a.typicalMin, score: 1, reason: 'Everyday activity' };
+  return { key: `common|${a.name}`, title: title.trim(), categoryId: cat?.id ?? null, categoryName: cat?.name ?? a.category, source: 'common', typicalMin: a.typicalMin, score: 1, reason: t('Everyday activity') };
 }
 
 export interface NextUp {

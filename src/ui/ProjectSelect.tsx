@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'preact/hooks';
 import { addProject } from '../actions';
 import { sortProjects } from '../core/projects';
@@ -9,7 +10,7 @@ const NEW = '__new__';
  * Pick a project, or make one without leaving the form: choosing "New project…" shows a name field, and the project
  * exists the moment you press Enter. Used wherever something can belong to a project.
  */
-export function ProjectSelect({ id, value, onChange, label = 'Project' }: { id: string; value: string | null | undefined; onChange: (id: string | null) => void; label?: string }) {
+export function ProjectSelect({ id, value, onChange, label = t('Project') }: { id: string; value: string | null | undefined; onChange: (id: string | null) => void; label?: string }) {
   const s = useData();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -24,11 +25,11 @@ export function ProjectSelect({ id, value, onChange, label = 'Project' }: { id: 
 
   return (
     <div class="field">
-      <label for={id}>{label} <span class="opt-note">optional</span></label>
+      <label for={id}>{label} <span class="opt-note">{t('optional')}</span></label>
       {adding ? (
         <div class="inline-add">
           <input
-            id={id} class="ctl" type="text" maxLength={80} autocomplete="off" autoFocus placeholder="Project name" value={name}
+            id={id} class="ctl" type="text" maxLength={80} autocomplete="off" autoFocus placeholder={t('Project name')} value={name}
             onInput={(e) => setName(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
@@ -41,14 +42,14 @@ export function ProjectSelect({ id, value, onChange, label = 'Project' }: { id: 
               }
             }}
           />
-          <button type="button" class="btn" disabled={!name.trim()} onClick={create}>Create</button>
-          <button type="button" class="btn ghost" onClick={() => setAdding(false)}>Cancel</button>
+          <button type="button" class="btn" disabled={!name.trim()} onClick={create}>{t('Create')}</button>
+          <button type="button" class="btn ghost" onClick={() => setAdding(false)}>{t('Cancel')}</button>
         </div>
       ) : (
         <select id={id} class="ctl select-ctl" value={value ?? ''} onChange={(e) => (e.currentTarget.value === NEW ? setAdding(true) : onChange(e.currentTarget.value || null))}>
-          <option value="">None</option>
+          <option value="">{t('None')}</option>
           {list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          <option value={NEW}>＋ New project…</option>
+          <option value={NEW}>{t('＋ New project…')}</option>
         </select>
       )}
     </div>

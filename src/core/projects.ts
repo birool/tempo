@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 // src/core/projects.ts
 import type { Entry, ID, Project, Task } from './types';
 import { DAY, MIN, activeMs } from './time';
@@ -45,7 +46,7 @@ export function cleanProject(p: Project): Project {
       ? { priority }
       : {}),
     ...(tags?.length
-      ? { tags: [...new Set(tags.map(t => t.trim().toLowerCase()).filter(Boolean))].slice(0, 12) }
+      ? { tags: [...new Set(tags.map(tsk => tsk.trim().toLowerCase()).filter(Boolean))].slice(0, 12) }
       : {}),
     ...(milestones?.length
       ? { milestones: milestones.filter(m => m.text.trim()).slice(0, 30) }
@@ -77,7 +78,7 @@ export function projectOfEntry(e: Entry, taskProject: Map<ID, ID | undefined>): 
   return e.projectId ?? (e.taskId ? taskProject.get(e.taskId) : undefined);
 }
 
-const taskProjects = (tasks: Task[]): Map<ID, ID | undefined> => new Map(tasks.map((t) => [t.id, t.projectId]));
+const taskProjects = (tasks: Task[]): Map<ID, ID | undefined> => new Map(tasks.map((tsk) => [tsk.id, tsk.projectId]));
 
 /** Tracked time per project in a period. Time with no project is left out. */
 export function timeByProject(entries: Entry[], tasks: Task[], from: number, to: number, now: number): Map<ID, number> {
@@ -119,11 +120,11 @@ const dayMs = (key: string): number => {
 };
 
 export function projectStats(project: Project, tasks: Task[], entries: Entry[], today: string, now: number): ProjectStats {
-  const mine = tasks.filter((t) => !t.deleted && t.projectId === project.id);
-  const open = mine.filter((t) => !t.done);
+  const mine = tasks.filter((tsk) => !tsk.deleted && tsk.projectId === project.id);
+  const open = mine.filter((tsk) => !tsk.done);
   const done = mine.length - open.length;
-  const overdue = open.filter((t) => t.day !== null && t.day < today).length;
-  const unplanned = open.filter((t) => t.day === null).length;
+  const overdue = open.filter((tsk) => tsk.day !== null && tsk.day < today).length;
+  const unplanned = open.filter((tsk) => tsk.day === null).length;
 
   const tp = taskProjects(tasks);
   let spent = 0;
@@ -136,7 +137,7 @@ export function projectStats(project: Project, tasks: Task[], entries: Entry[], 
     spent += activeMs(e, now);
     touch(e.end ?? now);
   }
-  for (const t of mine) if (t.doneAt) touch(t.doneAt);
+  for (const tsk of mine) if (tsk.doneAt) touch(tsk.doneAt);
 
   const progress = mine.length ? done / mine.length : 0;
   const daysLeft = project.due ? Math.round((dayMs(project.due) - dayMs(today)) / DAY) : null;
@@ -159,13 +160,13 @@ export function projectStats(project: Project, tasks: Task[], entries: Entry[], 
 }
 
 export const HEALTH_LABEL: Record<Health, string> = {
-  new: 'Just started',
-  'on-track': 'On track',
-  'at-risk': 'At risk',
-  overdue: 'Overdue',
-  idle: 'Gone quiet',
-  paused: 'Paused',
-  done: 'Done',
+  get new() { return t('Just started'); },
+  get ['on-track']() { return t('On track'); },
+  get ['at-risk']() { return t('At risk'); },
+  get overdue() { return t('Overdue'); },
+  get idle() { return t('Gone quiet'); },
+  get paused() { return t('Paused'); },
+  get done() { return t('Done'); },
 };
 
 /** Projects in the order you want to see them: unfinished by pin, then paused, then done (most recently finished first). */

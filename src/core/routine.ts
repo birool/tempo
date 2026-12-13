@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import { fold } from './activities';
 
 import { HOUR, MIN } from './time';
@@ -29,9 +30,9 @@ const shift = (ts: number, days: number): number => {
 };
 
 const labelFor = (daysAgo: number, at: number): string => {
-  if (daysAgo === 1) return 'yesterday';
-  if (daysAgo % 7 === 0) return daysAgo === 7 ? `last ${new Date(shift(at, -daysAgo)).toLocaleDateString([], { weekday: 'long' })}` : `${daysAgo / 7} weeks ago`;
-  return `${daysAgo} days ago`;
+  if (daysAgo === 1) return t('yesterday');
+  if (daysAgo % 7 === 0) return daysAgo === 7 ? t('last {day}', { day: new Date(shift(at, -daysAgo)).toLocaleDateString(locale(), { weekday: 'long' }) }) : t('{n} weeks ago', { n: daysAgo / 7 });
+  return t('{n} days ago', { n: daysAgo });
 };
 
 /**

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addProject, addTask, captureToInbox, clearSampleDay, exportData, planTomorrow, repeatEntry, runCapture, startCategory, stopTimer, togglePause } from '../actions';
 import type { Store } from '../core/state';
@@ -33,15 +34,15 @@ interface Item {
 
 function describeCapture(p: ParsedCapture, s: Store, now: number): { label: string; sub: string; warn: boolean } {
   const cat = s.category(p.categoryId);
-  const name = p.title || cat?.name || 'Untitled';
+  const name = p.title || cat?.name || t('Untitled');
   const bits: string[] = [];
   if (cat && p.title) bits.push(cat.name);
-  if (p.tags.length) bits.push(p.tags.map((t) => `#${t}`).join(' '));
+  if (p.tags.length) bits.push(p.tags.map((tsk) => `#${tsk}`).join(' '));
   let label: string;
   let warn = false;
   if (p.kind === 'log') {
     const end = p.end ?? now;
-    label = `Log “${name}”`;
+    label = t('Log “{name}”', { name });
     bits.unshift(`${fmtTime(p.start)}–${fmtTime(end)} · ${fmtDuration(end - p.start)}`);
     const ov = findOverlaps(s.entries(), { id: '', start: p.start, end }, now);
     if (ov.length) {
@@ -50,10 +51,10 @@ function describeCapture(p: ParsedCapture, s: Store, now: number): { label: stri
     }
   } else {
     const back = now - p.start;
-    label = `Start “${name}”`;
+    label = t('Start “{name}”', { name });
     bits.unshift(back > 60_000 ? `since ${fmtTime(p.start)} (${fmtDuration(back)} ago)` : 'starts now');
     const cur = s.running();
-    if (cur) bits.push(`switches from ${entryName(cur)}`);
+    if (cur) bits.push(t('switches from {name}', { name: entryName(cur) }));
   }
   return { label, sub: bits.join(' · '), warn };
 }
@@ -76,7 +77,7 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
     const p = parseCapture(timerText, s.categories(), now);
     const d = describeCapture(p, s, now);
     const timer: Item = {
-      id: 'capture', group: 'Capture', label: d.label, sub: d.sub, icon: p.kind === 'log' ? 'clock' : 'play', warn: d.warn,
+      id: 'capture', group: t('Capture'), label: d.label, sub: d.sub, icon: p.kind === 'log' ? 'clock' : 'play', warn: d.warn,
       swatch: catColor(s.category(p.categoryId)), run: go(() => runCapture(p, proj?.id)),
     };
     if (proj) timer.sub = `${d.sub ? d.sub + ' · ' : ''}+${proj.name}`;
@@ -86,16 +87,16 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
     const task = parseTask(q.replace(/^(todo|to-do|task|\+)\s*:?\s+/i, ''), s.categories(), now, null, s.projects());
     const taskItem: Item | null = task.title
       ? {
-          id: 'task', group: 'Capture', label: `Add task “${task.title}”`, icon: 'plan',
+          id: 'task', group: t('Capture'), label: t('Add task “{title}”', { title: task.title }), icon: 'plan',
           sub: [task.dayGiven ? fmtPlanDay(task.day, now) : 'Inbox', ...task.understood.filter((u) => u !== fmtPlanDay(task.day, now))].join(' · '),
           swatch: catColor(s.category(task.categoryId)),
           run: go(() => {
-            const t = addTask({ title: task.title, categoryId: task.categoryId, tags: task.tags, day: task.day, estimate: task.estimate, at: task.at, priority: task.priority, repeat: task.repeat, projectId: task.projectId, newProject: task.newProject });
-            if (t) ui.toast(`Added to ${fmtPlanDay(t.day, Date.now())}`, { label: 'View', run: () => ui.set({ view: 'plan', ...(t.day ? { planDay: t.day } : {}) }) });
+            const tsk = addTask({ title: task.title, categoryId: task.categoryId, tags: task.tags, day: task.day, estimate: task.estimate, at: task.at, priority: task.priority, repeat: task.repeat, projectId: task.projectId, newProject: task.newProject });
+            if (tsk) ui.toast(t('Added to {fmtPlanDay}', { fmtPlanDay: fmtPlanDay(tsk.day, Date.now()) }), { label: t('View'), run: () => ui.set({ view: 'plan', ...(tsk.day ? { planDay: tsk.day } : {}) }) });
           }),
         }
       : null;
-    const remember: Item = { id: 'inbox', group: 'Capture', label: `Remember “${q}” for later`, sub: 'Saved to your inbox. Place it in your day when you know when', icon: 'plus', run: go(() => { captureToInbox(q, 'earlier'); }) };
+    const remember: Item = { id: 'inbox', group: t('Capture'), label: t('Remember “{q}” for later', { q }), sub: t('Saved to your inbox. Place it in your day when you know when'), icon: 'plus', run: go(() => { captureToInbox(q, 'earlier'); }) };
     if (wantsTask && taskItem) items.push(taskItem, timer);
     else items.push(timer, ...(taskItem ? [taskItem] : []));
     items.push(remember);
@@ -103,43 +104,43 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
 
   const commands: Item[] = [];
   if (running) {
-    commands.push({ id: 'stop', group: 'Timer', label: 'Stop and save', sub: entryName(running), icon: 'stop', run: go(() => stopTimer()) });
-    commands.push({ id: 'pause', group: 'Timer', label: isPaused(running) ? 'Resume' : 'Pause', icon: isPaused(running) ? 'play' : 'pause', run: go(togglePause) });
-    commands.push({ id: 'focus', group: 'Timer', label: 'Focus mode', icon: 'focus', run: go(() => ui.set({ focus: true })) });
+    commands.push({ id: 'stop', group: t('Timer'), label: t('Stop and save'), sub: entryName(running), icon: 'stop', run: go(() => stopTimer()) });
+    commands.push({ id: 'pause', group: t('Timer'), label: isPaused(running) ? t('Resume') : t('Pause'), icon: isPaused(running) ? 'play' : 'pause', run: go(togglePause) });
+    commands.push({ id: 'focus', group: t('Timer'), label: t('Focus mode'), icon: 'focus', run: go(() => ui.set({ focus: true })) });
   }
   commands.push(
-    { id: 'today', group: 'Go to', label: 'Today', icon: 'today', run: go(() => ui.set({ view: 'today' })) },
-    { id: 'plan', group: 'Go to', label: 'Plan', icon: 'plan', run: go(() => ui.set({ view: 'plan' })) },
-    { id: 'projects', group: 'Go to', label: 'Projects', icon: 'folder', run: go(() => ui.openProject(null)) },
-    { id: 'newproject', group: 'Actions', label: q ? `New project “${q.replace(/^(project|proj)\s+/i, '')}”` : 'New project…', icon: 'folder', run: go(() => { const n = q.replace(/^(project|proj)\s+/i, '').trim(); if (n) { const p = addProject(n); if (p) ui.openProject(p.id); } else ui.openProjectEditor('new'); }) },
-    ...s.projects().filter((p) => p.status !== 'done').map((p) => ({ id: `proj-${p.id}`, group: 'Projects', label: p.name, icon: 'folder' as const, swatch: catColor(s.category(p.categoryId)), run: go(() => ui.openProject(p.id)) })),
-    { id: 'tomorrow', group: 'Actions', label: 'Plan tomorrow', icon: 'plan', run: go(planTomorrow) },
-    { id: 'newtask', group: 'Actions', label: 'New task…', icon: 'plus', run: go(() => ui.openTask('new', { day: todayKey(now) })) },
-    { id: 'log', group: 'Go to', label: 'Log', icon: 'log', run: go(() => ui.set({ view: 'log' })) },
-    { id: 'recall', group: 'Actions', label: q ? `Recall my day: “${q}”` : 'Recall my day…', sub: 'Describe what happened and get a proposed timeline', icon: 'clock', run: go(() => ui.openReconstruct(ui.state.day, q || undefined)) },
-    { id: 'add', group: 'Actions', label: 'Add an entry by hand', icon: 'plus', run: go(() => ui.openNew(addEntryDefaults(now))) },
-    { id: 'insights', group: 'Go to', label: 'Insights', icon: 'chart', run: go(() => ui.set({ view: 'insights' })) },
-    { id: 'week', group: 'Go to', label: 'This week in review', icon: 'chart', run: go(() => ui.set({ view: 'insights', report: { mode: 'week', anchor: Date.now() } })) },
-    { id: 'goal', group: 'Actions', label: 'New goal…', icon: 'target', run: go(() => ui.openGoal('new')) },
-    { id: 'voice', group: 'Actions', label: 'Say what I’m doing', sub: 'Speak or type: “start reading”, “pause”, “I’m done”', icon: 'mic', run: go(() => openVoice()) },
-    { id: 'myday', group: 'Actions', label: 'When my day starts…', sub: 'For late nights: let the small hours belong to the evening before', icon: 'moon', run: go(() => ui.openMyDay('day')) },
-    { id: 'acts', group: 'Actions', label: 'Activity library', sub: 'Name what you do often: spellings, category, usual length, rest', icon: 'tune', run: go(() => ui.openMyDay('activities')) },
-    { id: 'cats', group: 'Actions', label: 'Manage categories and fields', icon: 'tune', run: go(() => ui.openCategories(running?.categoryId ?? 'new')) },
-    { id: 'newcat', group: 'Actions', label: 'New category…', icon: 'plus', run: go(() => ui.openCategories('new')) },
-    { id: 'theme', group: 'Actions', label: ui.state.dark ? 'Switch to light theme' : 'Switch to dark theme', icon: ui.state.dark ? 'sun' : 'moon', run: go(toggleTheme) },
-    { id: 'backup', group: 'Actions', label: 'Back up or restore my data…', sub: 'Save everything to a file, or bring a file in safely', icon: 'download', run: go(() => ui.openMyDay('data')) },
-    { id: 'csv', group: 'Actions', label: 'Export as CSV', icon: 'download', run: go(() => void exportData('csv')) },
-    { id: 'json', group: 'Actions', label: 'Save a backup (JSON)', icon: 'download', run: go(() => void exportData('json')) },
-    { id: 'keys', group: 'Actions', label: 'Keyboard shortcuts', icon: 'keyboard', run: go(() => ui.set({ shortcuts: true })) },
+    { id: 'today', group: t('Go to'), label: t('Today'), icon: 'today', run: go(() => ui.set({ view: 'today' })) },
+    { id: 'plan', group: t('Go to'), label: t('Plan'), icon: 'plan', run: go(() => ui.set({ view: 'plan' })) },
+    { id: 'projects', group: t('Go to'), label: t('Projects'), icon: 'folder', run: go(() => ui.openProject(null)) },
+    { id: 'newproject', group: t('Actions'), label: q ? t('New project “{replace}”', { replace: q.replace(/^(project|proj)\s+/i, '') }) : t('New project…'), icon: 'folder', run: go(() => { const n = q.replace(/^(project|proj)\s+/i, '').trim(); if (n) { const p = addProject(n); if (p) ui.openProject(p.id); } else ui.openProjectEditor('new'); }) },
+    ...s.projects().filter((p) => p.status !== 'done').map((p) => ({ id: `proj-${p.id}`, group: t('Projects'), label: p.name, icon: 'folder' as const, swatch: catColor(s.category(p.categoryId)), run: go(() => ui.openProject(p.id)) })),
+    { id: 'tomorrow', group: t('Actions'), label: t('Plan tomorrow'), icon: 'plan', run: go(planTomorrow) },
+    { id: 'newtask', group: t('Actions'), label: t('New task…'), icon: 'plus', run: go(() => ui.openTask('new', { day: todayKey(now) })) },
+    { id: 'log', group: t('Go to'), label: t('Log'), icon: 'log', run: go(() => ui.set({ view: 'log' })) },
+    { id: 'recall', group: t('Actions'), label: q ? t('Recall my day: “{q}”', { q }) : t('Recall my day…'), sub: t('Describe what happened and get a proposed timeline'), icon: 'clock', run: go(() => ui.openReconstruct(ui.state.day, q || undefined)) },
+    { id: 'add', group: t('Actions'), label: t('Add an entry by hand'), icon: 'plus', run: go(() => ui.openNew(addEntryDefaults(now))) },
+    { id: 'insights', group: t('Go to'), label: t('Insights'), icon: 'chart', run: go(() => ui.set({ view: 'insights' })) },
+    { id: 'week', group: t('Go to'), label: t('This week in review'), icon: 'chart', run: go(() => ui.set({ view: 'insights', report: { mode: 'week', anchor: Date.now() } })) },
+    { id: 'goal', group: t('Actions'), label: t('New goal…'), icon: 'target', run: go(() => ui.openGoal('new')) },
+    { id: 'voice', group: t('Actions'), label: t('Say what I’m doing'), sub: t('Speak or type: “start reading”, “pause”, “I’m done”'), icon: 'mic', run: go(() => openVoice()) },
+    { id: 'myday', group: t('Actions'), label: t('When my day starts…'), sub: t('For late nights: let the small hours belong to the evening before'), icon: 'moon', run: go(() => ui.openMyDay('day')) },
+    { id: 'acts', group: t('Actions'), label: t('Activity library'), sub: t('Name what you do often: spellings, category, usual length, rest'), icon: 'tune', run: go(() => ui.openMyDay('activities')) },
+    { id: 'cats', group: t('Actions'), label: t('Manage categories and fields'), icon: 'tune', run: go(() => ui.openCategories(running?.categoryId ?? 'new')) },
+    { id: 'newcat', group: t('Actions'), label: t('New category…'), icon: 'plus', run: go(() => ui.openCategories('new')) },
+    { id: 'theme', group: t('Actions'), label: ui.state.dark ? t('Switch to light theme') : t('Switch to dark theme'), icon: ui.state.dark ? 'sun' : 'moon', run: go(toggleTheme) },
+    { id: 'backup', group: t('Actions'), label: t('Back up or restore my data…'), sub: t('Save everything to a file, or bring a file in safely'), icon: 'download', run: go(() => ui.openMyDay('data')) },
+    { id: 'csv', group: t('Actions'), label: t('Export as CSV'), icon: 'download', run: go(() => void exportData('csv')) },
+    { id: 'json', group: t('Actions'), label: t('Save a backup (JSON)'), icon: 'download', run: go(() => void exportData('json')) },
+    { id: 'keys', group: t('Actions'), label: t('Keyboard shortcuts'), icon: 'keyboard', run: go(() => ui.set({ shortcuts: true })) },
   );
-  if (s.hasSamples()) commands.push({ id: 'sample', group: 'Actions', label: 'Clear sample day', icon: 'trash', run: go(() => clearSampleDay()) });
+  if (s.hasSamples()) commands.push({ id: 'sample', group: t('Actions'), label: t('Clear sample day'), icon: 'trash', run: go(() => clearSampleDay()) });
 
   if (!q) {
     const last = new Map<string, number>();
     for (const e of s.entries()) if (e.categoryId) last.set(e.categoryId, Math.max(last.get(e.categoryId) ?? 0, e.start));
     const cats = [...s.categories()].sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || a.name.localeCompare(b.name)).slice(0, 5);
     const starts: Item[] = cats.map((c) => ({
-      id: `start-${c.id}`, group: running ? 'Switch to' : 'Start', label: c.name, swatch: catColor(c), run: go(() => startCategory(c)),
+      id: `start-${c.id}`, group: running ? t('Switch to') : t('Start'), label: c.name, swatch: catColor(c), run: go(() => startCategory(c)),
     }));
     return [...commands.filter((c) => c.group === 'Timer'), ...starts, ...commands.filter((c) => c.group !== 'Timer')];
   }
@@ -154,7 +155,7 @@ function buildItems(text: string, s: Store, now: number, done: () => void): Item
     if (seen.has(key) || !(e.title.trim() || e.categoryId)) continue;
     seen.add(key);
     past.push({
-      id: `again-${e.id}`, group: 'Start again', label: entryName(e), sub: [cat && e.title ? cat.name : '', fmtWhen(e.start, Date.now())].filter(Boolean).join(' · '),
+      id: `again-${e.id}`, group: t('Start again'), label: entryName(e), sub: [cat && e.title ? cat.name : '', fmtWhen(e.start, Date.now())].filter(Boolean).join(' · '),
       swatch: catColor(cat), icon: 'repeat', run: go(() => repeatEntry(e)),
     });
     if (past.length >= 4) break;
@@ -193,24 +194,24 @@ function PaletteDialog() {
 
   let lastGroup = '';
   return (
-    <dialog class="palette" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-label="Capture and commands">
+    <dialog class="palette" ref={m.ref} onCancel={m.onCancel} onClick={m.onClick} aria-label={t('Capture and commands')}>
       <div class="pal-box">
         <div class="pal-input">
           <Icon name={text.trim() ? 'sparkle' : 'search'} size={18} />
           <input
             ref={input} id="pal-input" type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"
-            aria-activedescendant={items.length ? `pal-o${safe}` : undefined} aria-label="Capture, search or run a command"
+            aria-activedescendant={items.length ? `pal-o${safe}` : undefined} aria-label={t('Capture, search or run a command')}
             autocomplete="off" spellcheck={false} autoFocus maxLength={200} value={text}
-            placeholder="Reading Atomic Habits 45m ago #book"
+            placeholder={t('Reading Atomic Habits 45m ago #book')}
             onInput={(e) => {
               setText(e.currentTarget.value);
               setActive(0);
             }}
             onKeyDown={onKeyDown}
           />
-          <kbd>Esc</kbd>
+          <kbd>{t('Esc')}</kbd>
         </div>
-        <ul class="pal-list" id="pal-list" role="listbox" aria-label="Results">
+        <ul class="pal-list" id="pal-list" role="listbox" aria-label={t('Results')}>
           {items.map((it, i) => {
             const header = it.group !== lastGroup;
             lastGroup = it.group;
@@ -235,10 +236,10 @@ function PaletteDialog() {
               </li>
             );
           })}
-          {!items.length && <li class="pal-empty">Nothing matches.</li>}
+          {!items.length && <li class="pal-empty">{t('Nothing matches.')}</li>}
         </ul>
         <p class="pal-foot">
-          Try “meeting 9:30-10:15”, “run 30m @exercise”, or “deep work since 9”. Start with “todo” to add a task, like “todo call dentist tomorrow 30m”.
+          {t('Try “meeting 9:30-10:15”, “run 30m @exercise”, or “deep work since 9”. Start with “todo” to add a task, like “todo call dentist tomorrow 30m”.')}
         </p>
       </div>
     </dialog>
