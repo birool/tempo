@@ -291,7 +291,7 @@ function DataTab() {
         <h3 class="eyebrow">{t('Language')}</h3>
         <div class="chips" role="radiogroup" aria-label={t('Language')}>
           {(['en', 'tr'] as const).map((l) => (
-            <button key={l} type="button" role="radio" aria-checked={getLang() === l} class={`chip${getLang() === l ? ' on' : ''}`} onClick={() => setLang(l)}>{l === 'en' ? 'English' : 'Türkçe'}</button>
+            <button key={l} type="button" role="radio" aria-checked={getLang() === l} class={`chip${getLang() === l ? ' on' : ''}`} onClick={() => setLang(l)}>{l === 'en' ? t('English') : 'Türkçe'}</button>
           ))}
         </div>
       </section>

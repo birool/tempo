@@ -502,6 +502,27 @@
 .cu-inline.still { animation: none; }
 
 
+/* Default: desktop */
+.cu-text-short {
+  display: none;
+}
+
+.cu-text-full {
+  display: inline;
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .cu-text-full {
+    display: none;
+  }
+
+  .cu-text-short {
+    display: inline;
+  }
+}
+
+
 .cu-head .cu-ask,
 .cu-head > #cu-title {
   grid-column: 1;

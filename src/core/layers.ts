@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { DAY, HOUR, MIN } from './time';
 import type { Entry, ID, Secondary } from './types';
 
@@ -44,9 +45,9 @@ export function secondaryProblem(e: Entry, list: Secondary[], now: number): stri
   const hi = e.end ?? now;
   const r = list.map((s) => ({ s, start: s.start, end: s.end ?? hi })).sort((a, b) => a.start - b.start);
   for (let i = 0; i < r.length; i++) {
-    if (r[i].end <= r[i].start) return 'A secondary activity needs a length.';
-    if (r[i].start < e.start || r[i].end > hi) return 'A secondary activity has to stay inside its main activity.';
-    if (i > 0 && r[i].start < r[i - 1].end) return 'Only one secondary activity can run at a time.';
+    if (r[i].end <= r[i].start) return t('A secondary activity needs a length.');
+    if (r[i].start < e.start || r[i].end > hi) return t('A secondary activity has to stay inside its main activity.');
+    if (i > 0 && r[i].start < r[i - 1].end) return t('Only one secondary activity can run at a time.');
   }
   return null;
 }

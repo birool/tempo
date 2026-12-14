@@ -301,7 +301,7 @@ export function timeGoalProgress(goal: Goal, entries: Entry[], now: number): Goa
   return {
     amount, target, fraction: Math.min(1, fraction), pace, history,
     label: t('{fmtAmount} of {fmtAmount2}{unitName}', { fmtAmount: fmtAmount(goal, amount), fmtAmount2: fmtAmount(goal, goal.amount), unitName: unitName(goal.metric, goal.amount) }),
-    remaining: left <= 0 ? 'Reached' : `${fmtAmount(goal, left)}${unitName(goal.metric, left)} to go`,
+    remaining: left <= 0 ? t('Reached') : t('{amount}{unit} to go', { amount: fmtAmount(goal, left), unit: unitName(goal.metric, left) }),
   };
 }
 
@@ -371,7 +371,7 @@ export function reportText(opts: {
   if (stats.rest >= MIN) lines.push(t('Awake: {fmtDuration} · Rest: {fmtDuration2}', { fmtDuration: fmtDuration(stats.awake), fmtDuration2: fmtDuration(stats.rest) }));
   if (stats.breaks >= MIN) lines.push(t('Breaks: {fmtDuration}', { fmtDuration: fmtDuration(stats.breaks) }));
   if (stats.byCategory.length) {
-    lines.push('', stats.rest >= MIN ? 'Where your waking time went' : 'Where it went');
+    lines.push('', stats.rest >= MIN ? t('Where your waking time went') : t('Where it went'));
     for (const c of stats.byCategory.slice(0, 8)) lines.push(t('- {name}: {fmtDuration} ({pct})', { name: name(c.categoryId), fmtDuration: fmtDuration(c.ms), pct: pct(c.ms / Math.max(1, stats.awake)) }));
   }
   if (stats.byWork.length) {

@@ -10,13 +10,16 @@
   .btn.show-sm { display: inline-flex; }
 
   /* top bar: the screen's name, then capture, sync and settings */
-  .topbar { grid-template-columns: minmax(0, 1fr) auto auto; padding-block: 10px 8px; gap: 8px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; padding-block: 10px 8px; gap: 6px 8px; }
   .brand { display: none; }
-  .m-title { display: block; margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
-  .capture-btn { width: 40px; padding: 0; justify-content: center; border-radius: 12px; }
+  .m-title { display: block; flex: 1 1 auto; min-width: max-content; margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.15; }
+  .capture-btn { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 12px; }
   .capture-btn .capture-text { display: none; }
-  .top-tools { gap: 4px; }
-  .top-tools .icon-btn { width: 36px; height: 36px; }
+  .capture-btn { margin-left: auto; }
+  .top-tools { gap: 4px; margin-left: auto; }
+  .top-tools .icon-btn { width: 34px; height: 34px; }
+  .top-tools .lang-btn { width: 32px; font-size: 11px; }
+  .sync { padding: 0 2px; }
   .sync { border: 0; background: none; padding: 0 6px; }
 
   .main { padding-bottom: 104px; }
@@ -150,4 +153,3 @@
   .cu-inline .btn.sm { min-height: 40px; }
 }
 @media (max-width: 640px) { .layer-chip, .layer-pop .chip { min-height: 44px; } .sec-now .btn.sm, .ctx-ask .btn.sm { min-height: 40px; } }
-@media (max-width: 640px) { .lang-btn { display: none; } }

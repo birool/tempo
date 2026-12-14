@@ -1,9 +1,10 @@
+import { locale, t, tn } from '../i18n';
 import { goToday, shiftDay } from '../actions';
 import { dayStats, recentDays } from '../core/stats';
 import { dayObservations } from '../core/observations';
 import { estimatedMs } from '../core/provenance';
 import { MIN, atHour, dayLabel, fmtDayLong, fmtDuration, startOfDay } from '../core/time';
-import { catColor, entryName, plural } from './helpers';
+import { catColor, entryName } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { GoalsCard } from './Goals';
@@ -26,26 +27,26 @@ function DaySummary({ day }: { day: number }) {
   const rows = [
     ...top.map((c) => {
       const cat = s.category(c.categoryId);
-      return { key: c.categoryId ?? 'none', name: cat?.name ?? 'No category', color: catColor(cat), ms: c.ms };
+      return { key: c.categoryId ?? 'none', name: cat?.name ?? t('No category'), color: catColor(cat), ms: c.ms };
     }),
     ...(rest > 0 ? [{ key: 'other', name: 'Other', color: 'var(--k-none)', ms: rest }] : []),
   ];
   const noticed = dayObservations(s.entries(), s.tasks(), s.categories(), day, now);
   const guess = estimatedMs(s.entries(), day, day + 86_400_000, now);
   const sub = st.sessions
-    ? `${plural(st.sessions, 'session')}${st.breaks >= MIN ? ` · ${fmtDuration(st.breaks)} on breaks` : ''}${guess >= MIN ? ` · ${fmtDuration(guess)} estimated` : ''}`
-    : 'Nothing tracked yet';
+    ? `${tn(st.sessions, '{n} session', '{n} sessions')}${st.breaks >= MIN ? ` · ${t('{time} on breaks', { time: fmtDuration(st.breaks) })}` : ''}${guess >= MIN ? ` · ${t('{time} estimated', { time: fmtDuration(guess) })}` : ''}`
+    : t('Nothing tracked yet');
 
   return (
-    <section class="card panel" aria-label="Day summary">
-      <h3 class="eyebrow">{dayLabel(day, now)} so far</h3>
-      <div class="big">{st.total ? fmtDuration(st.total) : '0m'}</div>
+    <section class="card panel" aria-label={t('Day summary')}>
+      <h3 class="eyebrow">{t('{dayLabel} so far', { dayLabel: dayLabel(day, now) })}</h3>
+      <div class="big">{st.total ? fmtDuration(st.total) : t('0m')}</div>
       <p class="sub">{sub}</p>
       {rows.length > 0 && (
         <>
-          <div class="stack" role="img" aria-label={`Time by category: ${rows.map((r) => `${r.name} ${fmtDuration(r.ms)}`).join(', ')}`}>
+          <div class="stack" role="img" aria-label={t('Time by category: {join}', { join: rows.map((r) => `${r.name} ${fmtDuration(r.ms)}`).join(', ') })}>
             {rows.map((r) => (
-              <span key={r.key} style={{ flex: r.ms, background: r.color }} title={`${r.name} ${fmtDuration(r.ms)}`} />
+              <span key={r.key} style={{ flex: r.ms, background: r.color }} title={t('{name} {fmtDuration}', { name: r.name, fmtDuration: fmtDuration(r.ms) })} />
             ))}
           </div>
           <ul class="legend">
@@ -60,24 +61,24 @@ function DaySummary({ day }: { day: number }) {
         </>
       )}
       {noticed.length > 0 && (
-        <div class="noticed" aria-label="Noticed">
-          <h4 class="eyebrow">Noticed</h4>
+        <div class="noticed" aria-label={t('Noticed')}>
+          <h4 class="eyebrow">{t('Noticed')}</h4>
           <ul>{noticed.map((o) => <li key={o.id}>{o.text}</li>)}</ul>
         </div>
       )}
       {st.sessions > 0 && (
         <button type="button" class="link-btn recap-link" onClick={() => ui.set({ view: 'insights', report: { mode: 'day', anchor: day + 12 * 3_600_000 } })}>
-          See the full recap
+          {t('See the full recap')}
         </button>
       )}
       {st.overlaps.count > 0 && st.overlaps.first && (
         <div class="notice">
           <Icon name="alert" size={15} />
           <span>
-            {plural(st.overlaps.count, 'overlap')} on this day.
+            {tn(st.overlaps.count, '{n} overlap on this day.', '{n} overlaps on this day.')}
           </span>
           <button type="button" class="link-btn" onClick={() => ui.openEntry(st.overlaps.first!)}>
-            Review {entryName(st.overlaps.first)}
+            {t('Review {entryName}', { entryName: entryName(st.overlaps.first) })}
           </button>
         </div>
       )}
@@ -93,21 +94,21 @@ function WeekCard() {
   const max = Math.max(1, ...days.map((d) => d.ms));
   const total = days.reduce((n, d) => n + d.ms, 0);
   return (
-    <section class="card panel" aria-label="Last seven days">
-      <h3 class="eyebrow">Last 7 days</h3>
+    <section class="card panel" aria-label={t('Last seven days')}>
+      <h3 class="eyebrow">{t('Last 7 days')}</h3>
       <div class="big">{fmtDuration(total)}</div>
-      <p class="sub">{total ? `About ${fmtDuration(total / 7)} a day` : 'Your week builds up here'}</p>
+      <p class="sub">{total ? t('About {time} a day', { time: fmtDuration(total / 7) }) : t('Your week builds up here')}</p>
       <div class="week">
         {days.map((d) => {
           const hours = d.ms / 3_600_000;
-          const label = new Date(d.day).toLocaleDateString([], { weekday: 'short' });
+          const label = new Date(d.day).toLocaleDateString(locale(), { weekday: 'short' });
           return (
             <button
               type="button"
               key={d.day}
               class={`wcol${d.day === startOfDay(now) ? ' today' : ''}${d.day === day ? ' selected' : ''}`}
               aria-pressed={d.day === day}
-              aria-label={`${label}, ${d.ms ? fmtDuration(d.ms) : 'nothing tracked'}. Show this day.`}
+              aria-label={t('{label}, {v}. Show this day.', { label, v: d.ms ? fmtDuration(d.ms) : t('nothing tracked') })}
               onClick={() => ui.set({ day: d.day })}
             >
               <span class="wval">{d.ms ? hours.toFixed(1) : '–'}</span>
@@ -119,7 +120,7 @@ function WeekCard() {
           );
         })}
       </div>
-      <p class="sub small">Hours per day. Pick a bar to open that day.</p>
+      <p class="sub small">{t('Hours per day. Pick a bar to open that day.')}</p>
     </section>
   );
 }
@@ -147,29 +148,29 @@ export function Today() {
         <GoalsCard />
         <WeekCard />
       </aside>
-      <section class="card day-card area-timeline" aria-label="Day timeline">
+      <section class="card day-card area-timeline" aria-label={t('Day timeline')}>
         <header class="day-head">
           <div class="day-title">
             <h2>{dayLabel(day, now)}</h2>
             <span class="date">{fmtDayLong(day)}</span>
           </div>
           <div class="day-nav">
-            <button type="button" class="icon-btn" aria-label="Previous day" title="Previous day ([)" onClick={() => shiftDay(-1)}>
+            <button type="button" class="icon-btn" aria-label={t('Previous day')} title={t('Previous day ([)')} onClick={() => shiftDay(-1)}>
               <Icon name="left" />
             </button>
-            <button type="button" class="icon-btn" aria-label="Next day" title="Next day (])" disabled={isToday} onClick={() => shiftDay(1)}>
+            <button type="button" class="icon-btn" aria-label={t('Next day')} title={t('Next day (])')} disabled={isToday} onClick={() => shiftDay(1)}>
               <Icon name="right" />
             </button>
             {!isToday && (
               <button type="button" class="btn sm" onClick={goToday}>
-                Back to today
+                {t('Back to today')}
               </button>
             )}
-            <button type="button" class="btn sm" onClick={() => ui.openReconstruct(day)} title="Describe what happened and get a proposed timeline">
-              <Icon name="clock" size={14} /> Recall day
+            <button type="button" class="btn sm" onClick={() => ui.openReconstruct(day)} title={t('Describe what happened and get a proposed timeline')}>
+              <Icon name="clock" size={14} /> {t('Recall day')}
             </button>
             <button type="button" class="btn sm" onClick={() => ui.openNew(draft)}>
-              <Icon name="plus" size={14} /> Add entry
+              <Icon name="plus" size={14} /> {t('Add entry')}
             </button>
           </div>
         </header>

@@ -308,7 +308,7 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
                     <button type="button" class="fdef-title" aria-expanded={isOpen} aria-controls={`fd-body-${f.key}`} onClick={() => toggle(f.key)}>
                       <Icon name="down" size={15} class="chev" />
                       <span class="fdef-label">{f.label.trim() || t('Untitled field')}</span>
-                      <span class="fdef-type">{info.label}</span>
+                      <span class="fdef-type">{t(info.label)}</span>
                       {f.quick && <span class="badge">{t('On running card')}</span>}
                     </button>
                     <button type="button" class="mini" aria-label={t('Move {v} up', { v: f.label || t('field') })} disabled={i === 0} onClick={() => move(i, -1)}><Icon name="up" size={15} /></button>
@@ -326,7 +326,7 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
                         <div class="field">
                           <label for={`fd-type-${f.key}`}>{t('Type')}</label>
                           <select id={`fd-type-${f.key}`} class="ctl select-ctl" value={f.type} onChange={(e) => setField(f.key, { type: e.currentTarget.value as FieldType })} disabled={types.length < 2}>
-                            {types.map((tsk) => <option key={tsk.type} value={tsk.type}>{tsk.label}</option>)}
+                            {types.map((tsk) => <option key={tsk.type} value={tsk.type}>{t(tsk.label)}</option>)}
                           </select>
                         </div>
                       </div>
@@ -393,8 +393,8 @@ function Editor({ cat, presetName, entryCount, onDirty, onSaved, onClose, onBack
             <div class="type-grid" role="group" aria-label={t('Choose a field type')}>
               {FIELD_TYPES.map((tsk) => (
                 <button key={tsk.type} type="button" class="type-tile" onClick={() => addField(tsk.type)}>
-                  <strong>{tsk.label}</strong>
-                  <span>{tsk.hint}</span>
+                  <strong>{t(tsk.label)}</strong>
+                  <span>{t(tsk.hint)}</span>
                 </button>
               ))}
               <button type="button" class="btn ghost sm" onClick={() => setAdding(false)}>{t('Cancel')}</button>

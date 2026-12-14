@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { applyTimelineEdit } from '../actions';
 import { store } from '../app';
@@ -46,14 +47,14 @@ export function Timeline() {
   const last = list.length ? Math.max(...list.map(clipE)) : null;
 
   // What was planned for a set time that day: shown behind what actually happened.
-  const planned = s.tasks().flatMap((t) => {
-    const w = t.day === dayKey(day) ? taskWindow(t) : null;
-    return w ? [{ task: t, start: Math.max(w.start, day), end: Math.min(w.end, dayEnd) }] : [];
+  const planned = s.tasks().flatMap((tsk) => {
+    const w = tsk.day === dayKey(day) ? taskWindow(tsk) : null;
+    return w ? [{ task: tsk, start: Math.max(w.start, day), end: Math.min(w.end, dayEnd) }] : [];
   });
   const pFirst = planned.length ? Math.min(...planned.map((p) => p.start)) : null;
   const pLast = planned.length ? Math.max(...planned.map((p) => p.end)) : null;
 
-  const hourOf = (t: number) => Math.floor((t - day) / HOUR);
+  const hourOf = (tsk: number) => Math.floor((tsk - day) / HOUR);
   // Hours here count from the start of the day, so a day that starts at 05:00 shows 05:00 as its hour 0.
   const shiftH = Math.floor(dayChange() / 60);
   let fromH = Math.max(0, prefs.dayStartHour - shiftH);
@@ -67,7 +68,7 @@ export function Timeline() {
   const from = hoursAfter(day, fromH);
   const to = toH >= 24 ? dayEnd : hoursAfter(day, toH);
   const height = ((to - from) / HOUR) * PX;
-  const y = (t: number) => ((t - from) / HOUR) * PX;
+  const y = (tsk: number) => ((tsk - from) / HOUR) * PX;
 
   const spentOn = spentByTask(list, now);
   const placed = layoutLanes(view, (e) => ({ start: clipS(e), end: Math.max(clipE(e), clipS(e) + 5 * 60_000) }));
@@ -154,7 +155,7 @@ export function Timeline() {
     const opts = { step: ev.altKey ? MIN : SNAP, window: window_ };
     const r = ev.shiftKey ? resizeEnd(all, e, (e.end ?? now) + d, now, opts) : moveEntry(all, e, e.start + d, now, opts);
     if (r.changed.length) applyTimelineEdit(r, ev.shiftKey ? 'Resized' : 'Moved');
-    else if (r.stoppedBy) ui.toast(`Stopped at ${entryName(r.stoppedBy)}`);
+    else if (r.stoppedBy) ui.toast(t('Stopped at {entryName}', { entryName: entryName(r.stoppedBy) }));
   };
 
   if (!list.length && s.sync === 'connecting') {
@@ -162,7 +163,7 @@ export function Timeline() {
   }
 
   return (
-    <div class="timeline" ref={scroller} role="group" aria-label="Day timeline">
+    <div class="timeline" ref={scroller} role="group" aria-label={t('Day timeline')}>
       <div class="tl-canvas" ref={canvas} style={{ height: `${height}px` }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
         {hours.map((h) => (
           <div class="tl-hour" key={h} style={{ top: `${y(h >= 24 ? dayEnd : hoursAfter(day, h))}px` }}>
@@ -172,9 +173,9 @@ export function Timeline() {
 
         {!list.length && (
           <div class="tl-empty">
-            <p>{isToday ? 'Nothing tracked yet today.' : 'Nothing tracked on this day.'}</p>
+            <p>{isToday ? t('Nothing tracked yet today.') : t('Nothing tracked on this day.')}</p>
             <button type="button" class="btn sm" onClick={() => ui.openNew({ start: Math.min(now - 30 * 60_000, atHour(day, 12)), end: Math.min(now, atHour(day, 12) + 30 * 60_000) })}>
-              <Icon name="plus" size={14} /> Add what you did
+              <Icon name="plus" size={14} /> {t('Add what you did')}
             </button>
           </div>
         )}
@@ -183,10 +184,10 @@ export function Timeline() {
           <button
             type="button" class={`tl-gap${isGapSetAside(gapKey(g)) ? ' quiet' : ''}`} key={`gap-${g.start}`}
             style={{ top: `${y(g.start) + 1}px`, height: `${Math.max(22, y(g.end) - y(g.start) - 2)}px` }}
-            aria-label={`Untracked ${fmtDuration(g.end - g.start)} from ${fmtTime(g.start)} to ${fmtTime(g.end)}. Fill it.`}
+            aria-label={t('Untracked {fmtDuration} from {fmtTime} to {fmtTime2}. Fill it.', { fmtDuration: fmtDuration(g.end - g.start), fmtTime: fmtTime(g.start), fmtTime2: fmtTime(g.end) })}
             onClick={() => ui.openNew({ start: g.start, end: g.end, gap: true })}
           >
-            <span class="gap-main"><Icon name="plus" size={13} /> Untracked {fmtDuration(g.end - g.start)}</span>
+            <span class="gap-main"><Icon name="plus" size={13} /> {t('Untracked {fmtDuration}', { fmtDuration: fmtDuration(g.end - g.start) })}</span>
             {y(g.end) - y(g.start) > 40 && <span class="gap-sub">{fmtTime(g.start)}–{fmtTime(g.end)}</span>}
           </button>
         ))}
@@ -197,14 +198,13 @@ export function Timeline() {
             <button
               type="button" key={`plan-${task.id}`} class={`tl-plan${task.done ? ' done' : ''}`}
               style={{ top: `${y(start) + 1}px`, height: `${Math.max(22, y(end) - y(start) - 2)}px`, '--c': catColor(cat) }}
-              aria-label={`Planned: ${task.title} at ${fmtClock(task.at as string)}${task.done ? ', done' : ''}`}
+              aria-label={(task.done ? t('Planned: {title} at {fmtClock}, done', { title: task.title, fmtClock: fmtClock(task.at as string) }) : t('Planned: {title} at {fmtClock}', { title: task.title, fmtClock: fmtClock(task.at as string) }))}
               onClick={() => ui.openTask(task.id)}
             >
               <span class="tl-title">{task.title}</span>
               {y(end) - y(start) > 40 && (
                 <span class="tl-meta">
-                  Planned {fmtClock(task.at as string)}{task.estimate ? ` · ${fmtEstimate(task.estimate)}` : ''}
-                  {(spentOn.get(task.id) ?? 0) >= MIN ? ` · ${fmtDuration(spentOn.get(task.id) ?? 0)} tracked` : ''}
+                  {(t('Planned {fmtClock}', { fmtClock: fmtClock(task.at as string) }) + (task.estimate ? ` · ${fmtEstimate(task.estimate)}` : '') + ((spentOn.get(task.id) ?? 0) >= MIN ? ' · ' + t('{time} tracked', { time: fmtDuration(spentOn.get(task.id) ?? 0) }) : ''))}
                 </span>
               )}
             </button>
@@ -215,7 +215,7 @@ export function Timeline() {
           const top = y(Math.max(x.start, day));
           const h = Math.max(14, y(Math.min(x.end ?? now, dayEnd)) - top - 2);
           return (
-            <span key={`${x.ctx}${x.start}`} class="tl-ctx" style={{ top: `${top + 1}px`, height: `${h}px` }} title={`${x.ctx}, ${fmtTime(x.start)} to ${x.end ? fmtTime(x.end) : 'now'}. A place or circumstance, not extra time.`} role="img" aria-label={`Context ${x.ctx}, ${fmtTime(x.start)} to ${x.end ? fmtTime(x.end) : 'now'}`}>
+            <span key={`${x.ctx}${x.start}`} class="tl-ctx" style={{ top: `${top + 1}px`, height: `${h}px` }} title={t('{ctx}, {fmtTime} to {v}. A place or circumstance, not extra time.', { ctx: x.ctx, fmtTime: fmtTime(x.start), v: x.end ? fmtTime(x.end) : t('now') })} role="img" aria-label={t('Context {ctx}, {fmtTime} to {v}', { ctx: x.ctx, fmtTime: fmtTime(x.start), v: x.end ? fmtTime(x.end) : t('now') })}>
               {h >= 44 && <span class="tl-ctx-name">{x.ctx}</span>}
             </span>
           );
@@ -242,7 +242,7 @@ export function Timeline() {
                 left: `calc(var(--gutter) + (100% - var(--gutter)) * ${lane / lanes})`,
                 width: `calc((100% - var(--gutter)) / ${lanes} - 4px)`,
               }}
-              aria-label={`${entryName(e)}, ${provenance(e) === 'estimated' ? 'approximately ' : ''}${fmtTime(e.start)} to ${e.end ? fmtTime(e.end) : 'now'}, ${fmtDuration(activeMs(e, now))}, ${PROVENANCE_TEXT[provenance(e)]}${lanes > 1 ? ', overlaps another entry' : ''}${e.ctx ? `, at ${e.ctx}` : ''}${secondaryMs(e, now) >= MIN ? `, also ${secondaryList(e).map((sc) => sc.title).join(' and ')} for ${fmtDuration(secondaryMs(e, now))}, not added to the time` : ''}`}
+              aria-label={t('{entryName}, {v}{fmtTime} to {v2}, {fmtDuration}, {v3}{v4}{v5}{v6}', { entryName: entryName(e), v: provenance(e) === 'estimated' ? 'approximately ' : '', fmtTime: fmtTime(e.start), v2: e.end ? fmtTime(e.end) : 'now', fmtDuration: fmtDuration(activeMs(e, now)), v3: PROVENANCE_TEXT[provenance(e)], v4: lanes > 1 ? ', overlaps another entry' : '', v5: e.ctx ? `, at ${e.ctx}` : '', v6: secondaryMs(e, now) >= MIN ? `, also ${secondaryList(e).map((sc) => sc.title).join(' and ')} for ${fmtDuration(secondaryMs(e, now))}, not added to the time` : '' })}
               aria-keyshortcuts="ArrowUp ArrowDown Shift+ArrowUp Shift+ArrowDown"
               onClick={() => { if (!quiet.current) ui.openEntry(e); }}
               onPointerDown={startsToday && (endsToday || running) ? (ev) => onDown(ev, e, 'move') : undefined}
@@ -256,22 +256,22 @@ export function Timeline() {
                 const a = Math.max(r.start, cs);
                 const z = Math.min(r.end, ce);
                 if (z <= a) return null;
-                return <span class="tl-sec" key={sc.id} style={{ top: `${((a - cs) / span) * 100}%`, height: `${((z - a) / span) * 100}%` }} title={`Also: ${sc.title}, ${fmtTime(r.start)} to ${fmtTime(r.end)}. Not added to the time.`} />;
+                return <span class="tl-sec" key={sc.id} style={{ top: `${((a - cs) / span) * 100}%`, height: `${((z - a) / span) * 100}%` }} title={t('Also: {title}, {fmtTime} to {fmtTime2}. Not added to the time.', { title: sc.title, fmtTime: fmtTime(r.start), fmtTime2: fmtTime(r.end) })} />;
               })}
               {e.pauses.map((p, i) => {
                 const ps = Math.max(p.start, cs);
                 const pe = Math.min(p.end ?? now, ce);
                 if (pe <= ps) return null;
-                return <span class="tl-break" key={i} style={{ top: `${((ps - cs) / span) * 100}%`, height: `${((pe - ps) / span) * 100}%` }} title="Break" />;
+                return <span class="tl-break" key={i} style={{ top: `${((ps - cs) / span) * 100}%`, height: `${((pe - ps) / span) * 100}%` }} title={t('Break')} />;
               })}
               <span class="tl-title">{entryName(e)}</span>
               {h > 40 && (
                 <span class="tl-meta">
-                  {provenance(e) === 'estimated' ? '≈ ' : ''}{fmtTime(e.start)}–{e.end ? fmtTime(e.end) : 'now'} · {fmtDuration(activeMs(e, now))}{provenance(e) === 'corrected' ? ' · edited' : ''}
+                  {provenance(e) === 'estimated' ? '≈ ' : ''}{fmtTime(e.start)}–{e.end ? fmtTime(e.end) : t('now')} · {fmtDuration(activeMs(e, now))}{provenance(e) === 'corrected' ? ' · edited' : ''}
                 </span>
               )}
               {details.length > 0 && <span class="tl-meta">{details.join(' · ')}</span>}
-              {h > 58 && secondaryMs(e, now) >= MIN && <span class="tl-meta tl-also">Also: {secondaryList(e).map((sc) => sc.title).filter((v, i, a) => a.indexOf(v) === i).join(', ')} · {fmtDuration(secondaryMs(e, now))}</span>}
+              {h > 58 && secondaryMs(e, now) >= MIN && <span class="tl-meta tl-also">{t('Also: {join} · {fmtDuration}', { join: secondaryList(e).map((sc) => sc.title).filter((v, i, a) => a.indexOf(v) === i).join(', '), fmtDuration: fmtDuration(secondaryMs(e, now)) })}</span>}
             </button>
           );
         })}
@@ -283,9 +283,9 @@ export function Timeline() {
           const other = drag.result.changed[1];
           return (
             <div class="tl-tip" role="status" style={{ top: `${top}px` }}>
-              <strong>{fmtTime(m.start)}–{m.end ? fmtTime(m.end) : 'now'}</strong> · {fmtDuration(activeMs(m, now))}
-              {other && <span> · {entryName(other)} adjusts</span>}
-              {stopped && !other && <span> · stops at {entryName(stopped)}</span>}
+              <strong>{fmtTime(m.start)}–{m.end ? fmtTime(m.end) : t('now')}</strong> · {fmtDuration(activeMs(m, now))}
+              {other && <span> {t('· {entryName} adjusts', { entryName: entryName(other) })}</span>}
+              {stopped && !other && <span> {t('· stops at {entryName}', { entryName: entryName(stopped) })}</span>}
             </div>
           );
         })()}

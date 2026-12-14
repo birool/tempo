@@ -65,7 +65,7 @@ export function TaskFieldsEditor({ category, value, onChange }: { category: Cate
               <li key={f.key}>
                 <span class="tfe-name">{f.label}</span>
                 <span class="badge muted">{added.has(f.key) ? t('This task') : category?.name}</span>
-                <span class="sub small">{typeInfo(f.type).label}</span>
+                <span class="sub small">{t(typeInfo(f.type).label)}</span>
                 <span class="spacer" />
                 <button type="button" class={`chip-btn${f.required ? ' on' : ''}`} aria-pressed={!!f.required} onClick={() => toggleRequired(f.key)}>{t('Required')}</button>
                 <button type="button" class="mini" aria-label={t('Move {label} up', { label: f.label })} disabled={i === 0} onClick={() => move(f.key, -1)}><Icon name="up" size={14} /></button>
@@ -87,7 +87,7 @@ export function TaskFieldsEditor({ category, value, onChange }: { category: Cate
             <input id="tfe-label" class="ctl" type="text" maxLength={40} placeholder={t('Add a field, e.g. Dentist')} value={label} onInput={(e) => setLabel(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); addField(); } }} />
             <label class="sr" for="tfe-type">{t('Type')}</label>
             <select id="tfe-type" class="ctl select-ctl" value={type} onChange={(e) => setType(e.currentTarget.value as FieldType)}>
-              {FIELD_TYPES.map((tsk) => <option key={tsk.type} value={tsk.type}>{tsk.label}</option>)}
+              {FIELD_TYPES.map((tsk) => <option key={tsk.type} value={tsk.type}>{t(tsk.label)}</option>)}
             </select>
             {typeInfo(type).options && (
               <textarea class="ctl" rows={2} aria-label={t('Choices, one per line')} placeholder={t('Choices, one per line')} value={options} onInput={(e) => setOptions(e.currentTarget.value)} />

@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import { fold, usualFromLibrary } from './activities';
 import { COMMON } from './catalog';
 import { commonMatch } from './picker';
@@ -248,8 +249,8 @@ export function layout(st: CatchUpState): Layout {
     }
     const end = run ? st.limit : Math.min(start + it.minutes * MIN, st.limit);
     const fits = start + FIVE <= st.limit;
-    if (!fits) problems.push(`There is no room for ${it.title} before ${new Date(st.limit).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Shorten something above it, or remove it.`);
-    else if (!run && end < start + it.minutes * MIN) problems.push(`${it.title} was cut short to end at the limit.`);
+    if (!fits) problems.push(t('There is no room for {title} before {time}. Shorten something above it, or remove it.', { title: it.title, time: new Date(st.limit).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }) }));
+    else if (!run && end < start + it.minutes * MIN) problems.push(t('{title} was cut short to end at the limit.', { title: it.title }));
     rows.push({ kind: 'item', id: it.id, start, end: Math.max(start, end), item: it, estimated: !(startFirm && it.firm && !run) && !(run && startFirm), fits, ...(run ? { running: true } : {}) });
     cursor = Math.max(cursor, end);
     firm = it.firm;
@@ -284,13 +285,13 @@ export function catchUpPlan(st: CatchUpState): CatchUpPlan {
 /** One line per activity, for the review at the bottom. */
 export function summaryLines(st: CatchUpState): { label: string; ms: number; unclassified?: boolean }[] {
   const l = layout(st);
-  const out: { label: string; ms: number; unclassified?: boolean }[] = [{ label: st.origin.title || 'Activity', ms: l.originEnd - st.origin.start }];
+  const out: { label: string; ms: number; unclassified?: boolean }[] = [{ label: st.origin.title || t('Activity'), ms: l.originEnd - st.origin.start }];
   let gap = 0;
   for (const r of l.rows) {
     if (r.kind === 'gap') gap += r.end - r.start;
     else if (r.fits) out.push({ label: r.item?.title ?? '', ms: r.end - r.start });
   }
-  if (gap >= MIN) out.push({ label: 'Unclassified', ms: gap, unclassified: true });
+  if (gap >= MIN) out.push({ label: t('Unclassified'), ms: gap, unclassified: true });
   return out;
 }
 
@@ -331,7 +332,7 @@ export function fromWords(st: CatchUpState, items: Proposed[], categories: Categ
   for (const p of spaced) {
     const minutes = Math.round((Math.min(p.end, st.limit) - Math.max(p.start, cursor)) / MIN);
     if (minutes < 3 || p.start >= st.limit) {
-      notes.push(`“${p.title}” fell outside the time since the timer started and was left out.`);
+      notes.push(t('“{title}” fell outside the time since the timer started and was left out.', { title: p.title }));
       continue;
     }
     const g = guessCategory(p.title, categories, entries);

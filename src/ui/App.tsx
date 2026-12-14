@@ -189,7 +189,7 @@ function AppInner() {
           </button>
           <div class="top-tools">
             <SyncPill />
-            <button type="button" class="icon-btn lang-btn" aria-label={t('Switch language')} title={getLang() === 'tr' ? 'English' : 'Türkçe'} onClick={() => setLang(getLang() === 'tr' ? 'en' : 'tr')}>
+            <button type="button" class="icon-btn lang-btn" aria-label={t('Switch language')} title={getLang() === 'tr' ? t('English') : 'Türkçe'} onClick={() => setLang(getLang() === 'tr' ? 'en' : 'tr')}>
               {getLang() === 'tr' ? 'EN' : 'TR'}
             </button>
             <button type="button" class="icon-btn" aria-label={u.dark ? t('Switch to light theme') : t('Switch to dark theme')} title={t('Switch theme')} onClick={toggleTheme}>

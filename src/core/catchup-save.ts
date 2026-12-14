@@ -47,7 +47,7 @@ export function commitCatchUp(store: Store, st: CatchUpState, pending: StartInpu
   const cur = store.snap.entries[st.origin.id];
   if (!cur || cur.deleted || cur.end !== null) return { ok: false, reason: t('That timer has already been stopped, so nothing was changed.') };
   const lay = layout(st);
-  if (!lay.ok) return { ok: false, reason: lay.problems[0] ?? 'Something in the list does not fit yet.' };
+  if (!lay.ok) return { ok: false, reason: lay.problems[0] ?? t('Something in the list does not fit yet.') };
   const plan = catchUpPlan(st);
   if (plan.stopAt <= cur.start) return { ok: false, reason: t('The timer cannot end before it began.') };
   const latest = Math.max(plan.stopAt, ...plan.create.map((c) => c.end), ...plan.secondaries.map((x) => x.end), plan.context?.end ?? 0);
