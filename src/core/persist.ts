@@ -5,6 +5,7 @@ import type {
   Goal,
   Prefs,
   Reflection,
+  Project,
   Snapshot,
   Task,
 } from './types';
@@ -33,6 +34,7 @@ type EntityType =
   | 'goal'
   | 'reflection'
   | 'task'
+  | 'project'
   | 'preferences';
 
 interface LocalCache {
@@ -100,6 +102,7 @@ function withSeeds(snapshot: Snapshot, now: number): Snapshot {
     goals: snapshot.goals ?? {},
     reflections: snapshot.reflections ?? {},
     tasks: snapshot.tasks ?? {},
+    projects: snapshot.projects ?? {},
   };
 }
 
@@ -378,6 +381,21 @@ function applyRemoteChange(
       return false;
     }
 
+    case 'project': {
+      const remote = remoteRecord as unknown as Project;
+      const local = snapshot.projects?.[change.id];
+
+      if (!local || change.updatedAt > local.updatedAt) {
+        snapshot.projects = {
+          ...(snapshot.projects ?? {}),
+          [change.id]: remote,
+        };
+        return true;
+      }
+
+      return false;
+    }
+
     case 'preferences': {
       const remote = remoteRecord as unknown as Prefs;
 
@@ -478,6 +496,15 @@ function collectLocalChanges(
       id,
       task as unknown as Record<string, unknown>,
       !!task.deleted,
+    );
+  }
+
+  for (const [id, project] of Object.entries(snapshot.projects ?? {})) {
+    add(
+      'project',
+      id,
+      project as unknown as Record<string, unknown>,
+      !!project.deleted,
     );
   }
 
@@ -617,6 +644,9 @@ export function startPersistence(store: Store): Persistence {
               case 'task':
                 return snapshot.tasks?.[change.id];
 
+              case 'project':
+                return snapshot.projects?.[change.id];
+
               case 'preferences':
                 return snapshot.prefs;
             }
@@ -706,6 +736,9 @@ export function startPersistence(store: Store): Persistence {
 
               case 'task':
                 return snapshot.tasks?.[accepted.id];
+
+              case 'project':
+                return snapshot.projects?.[accepted.id];
 
               case 'preferences':
                 return snapshot.prefs;

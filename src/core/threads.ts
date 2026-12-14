@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { isEmptyValue } from './fields';
 import { startOfDay } from './time';
 import type { Category, ChecklistItem, Entry, ID } from './types';
@@ -90,14 +91,14 @@ const clip = (s: string, n = 260): string => {
  */
 export function recap(entry: Entry, category: Category | undefined): RecapItem[] {
   const out: RecapItem[] = [];
-  if (entry.note.trim()) out.push({ label: 'Note', text: clip(entry.note) });
+  if (entry.note.trim()) out.push({ label: t('Note'), text: clip(entry.note) });
   for (const f of category?.fields ?? []) {
     const v = entry.data[f.key];
     if (isEmptyValue(v)) continue;
     if (f.type === 'longtext' && typeof v === 'string') out.push({ label: f.label, text: clip(v) });
     else if (f.type === 'checklist' && Array.isArray(v)) {
       const open = (v as ChecklistItem[]).filter((i) => i && !i.done && i.text);
-      if (open.length) out.push({ label: `${f.label}, still open`, text: clip(open.map((i) => i.text).join(' · ')) });
+      if (open.length) out.push({ label: t('{label}, still open', { label: f.label }), text: clip(open.map((i) => i.text).join(' · ')) });
     }
   }
   return out;

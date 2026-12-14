@@ -1,0 +1,26 @@
+/* Clear (x) on comboboxes, project picker, area buttons */
+.combo .ctl { padding-right: 66px; }
+.combo-pill .pill-ctl { padding-right: 58px; }
+.combo-clear { position: absolute; right: 38px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--fg-3); cursor: pointer; z-index: 1; }
+.combo-clear:hover { background: var(--line-strong); color: var(--fg); }
+.combo-pill .combo-clear { right: 30px; width: 20px; height: 20px; }
+.combo-ico { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; color: var(--fg-3); display: grid; }
+.areas { display: grid; gap: 10px; }
+.area-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--fg-2); font-size: 13.5px; }
+.area-chip:hover { border-color: var(--accent); }
+.area-chip .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.area-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); }
+.tagrow .area-chip { min-height: 30px; padding: 0 6px 0 12px; }
+.area-add { display: flex; gap: 8px; }
+.area-add .ctl { flex: 1; min-width: 0; }
+.pd-outcome { margin: 6px 0 0; color: var(--fg-2); }
+.pd-links { margin: 6px 0 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.pform { display: grid; gap: 4px 28px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .pform { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.pform-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.pform-wide { grid-column: 1 / -1; }
+.pform-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.pform .seg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pform-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.pform-head .link-btn { margin: 0; }
+.pform.narrow { grid-template-columns: minmax(0, 1fr); }

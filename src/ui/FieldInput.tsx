@@ -1,7 +1,9 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store } from '../app';
 import { newId } from '../core/state';
 import { fieldOptions } from '../core/categories';
+import { fmtEstimate, parseMinutes } from '../core/tasks';
 import { valueSuggestions } from '../core/suggest';
 import type { ChecklistItem, FieldDef, FieldValue, ID } from '../core/types';
 import { Icon } from './icons';
@@ -68,9 +70,34 @@ export function FieldInput({ id, field, value, onChange, categoryId, live, autoF
       return <RatingField field={field} value={value as number | undefined} onChange={onChange} />;
     case 'date':
       return <input id={id} class="ctl" type="date" value={(value as string) ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.currentTarget.value || null)} />;
+    case 'time':
+      return <input id={id} class="ctl time-ctl" type="time" value={(value as string) ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.currentTarget.value || null)} />;
+    case 'checkbox':
+      return (
+        <label class="check-inline">
+          <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.currentTarget.checked ? true : null)} />
+          <span>{field.help || t('Yes')}</span>
+        </label>
+      );
+    case 'duration':
+      return <DurationField id={id} value={value as number | undefined} onChange={onChange} live={live} autoFocus={autoFocus} />;
+    case 'location':
+      return <TextField id={id} field={{ ...field, source: field.source ?? 'history' }} value={value as string | undefined} onChange={onChange} categoryId={categoryId} live={live} autoFocus={autoFocus} />;
     default:
       return <TextField id={id} field={field} value={value as string | undefined} onChange={onChange} categoryId={categoryId} live={live} autoFocus={autoFocus} />;
   }
+}
+
+/** A length of time typed the way people say it: "45", "1h 20m", "90m". Stored as minutes. */
+function DurationField({ id, value, onChange, live, autoFocus }: { id: string; value: number | undefined; onChange: (v: FieldValue) => void; live?: boolean; autoFocus?: boolean }) {
+  const d = useDraft<string>(value ? fmtEstimate(value) : '', (v) => onChange(parseMinutes(v)), live);
+  return (
+    <input
+      id={id} class="ctl" type="text" inputMode="text" autocomplete="off" placeholder={t('e.g. 45m or 1h 20m')} value={d.draft} autoFocus={autoFocus}
+      onFocus={d.focus} onInput={(e) => d.set(e.currentTarget.value)} onBlur={() => d.commit()}
+      onKeyDown={(e) => { if (e.key === 'Enter' && !live) { e.preventDefault(); d.commit(); } }}
+    />
+  );
 }
 
 function TextField({ id, field, value, onChange, categoryId, live, autoFocus, multi }: {
@@ -98,7 +125,7 @@ function TextField({ id, field, value, onChange, categoryId, live, autoFocus, mu
         />
       )}
       {suggestions.length > 0 && (
-        <div class="suggest" role="group" aria-label={`Earlier ${field.label.toLowerCase()} values`}>
+        <div class="suggest" role="group" aria-label={t('Earlier {toLowerCase} values', { toLowerCase: field.label.toLowerCase() })}>
           {suggestions.map((s) => (
             <button
               key={s} type="button" class="chip-btn"
@@ -137,7 +164,7 @@ function DropdownField({ id, field, value, onChange, categoryId, autoFocus }: { 
   const options = fieldOptions(store.entries(), categoryId, field, value ? [value] : []);
   return (
     <select id={id} class="ctl select-ctl" value={value ?? ''} autoFocus={autoFocus} onChange={(e) => onChange(e.currentTarget.value || null)}>
-      <option value="">Not set</option>
+      <option value="">{t('Not set')}</option>
       {options.map((o) => <option key={o} value={o}>{o}</option>)}
     </select>
   );
@@ -165,7 +192,7 @@ function MultiField({ id, field, value, onChange, categoryId }: { id: string; fi
       </div>
       {(field.source ?? 'list') !== 'list' && (
         <input
-          id={id} class="ctl" type="text" value={text} placeholder="Add another" autocomplete="off" maxLength={40}
+          id={id} class="ctl" type="text" value={text} placeholder={t('Add another')} autocomplete="off" maxLength={40}
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addOwn())}
           onBlur={addOwn}
@@ -205,10 +232,10 @@ function RangeField({ id, field, value, onChange, live, autoFocus }: { id: strin
   return (
     <div class="range-input">
       {field.unit && <span class="unit">{field.unit}</span>}
-      <input id={id} class="ctl" type="text" inputMode="numeric" aria-label={`${field.label}, from`} placeholder="from" value={d.draft[0]} autoFocus={autoFocus}
+      <input id={id} class="ctl" type="text" inputMode="numeric" aria-label={t('{label}, from', { label: field.label })} placeholder={t('from')} value={d.draft[0]} autoFocus={autoFocus}
         onFocus={d.focus} onInput={(e) => d.set([e.currentTarget.value, d.draft[1]])} onBlur={() => d.commit()} />
       <span class="dash">–</span>
-      <input class="ctl" type="text" inputMode="numeric" aria-label={`${field.label}, to`} placeholder="to" value={d.draft[1]}
+      <input class="ctl" type="text" inputMode="numeric" aria-label={t('{label}, to', { label: field.label })} placeholder={t('to')} value={d.draft[1]}
         onFocus={d.focus} onInput={(e) => d.set([d.draft[0], e.currentTarget.value])} onBlur={() => d.commit()} />
     </div>
   );
@@ -229,11 +256,11 @@ function PeopleField({ id, field, value, onChange, categoryId, autoFocus }: { id
         {people.map((p) => (
           <span class="chip" key={p}>
             {p}
-            <button type="button" aria-label={`Remove ${p}`} onClick={() => onChange(people.filter((x) => x !== p))}><Icon name="x" size={12} /></button>
+            <button type="button" aria-label={t('Remove {p}', { p })} onClick={() => onChange(people.filter((x) => x !== p))}><Icon name="x" size={12} /></button>
           </span>
         ))}
         <input
-          id={id} type="text" value={text} placeholder={people.length ? '' : field.placeholder ?? 'Add a name'} autoFocus={autoFocus} autocomplete="off"
+          id={id} type="text" value={text} placeholder={people.length ? '' : field.placeholder ?? t('Add a name')} autoFocus={autoFocus} autocomplete="off"
           onInput={(e) => {
             const v = e.currentTarget.value;
             if (v.includes(',')) {
@@ -250,7 +277,7 @@ function PeopleField({ id, field, value, onChange, categoryId, autoFocus }: { id
         />
       </div>
       {suggestions.length > 0 && (
-        <div class="suggest" role="group" aria-label="Earlier names">
+        <div class="suggest" role="group" aria-label={t('Earlier names')}>
           {suggestions.map((s) => (
             <button key={s} type="button" class="chip-btn" onMouseDown={(e) => e.preventDefault()} onClick={() => add(s)}>{s}</button>
           ))}
@@ -264,9 +291,9 @@ function ChecklistField({ id, value, onChange, autoFocus }: { id: string; field:
   const items = value ?? [];
   const [text, setText] = useState('');
   const add = () => {
-    const t = text.trim().slice(0, 120);
-    if (!t) return;
-    onChange([...items, { id: newId(), text: t, done: false }]);
+    const tsk = text.trim().slice(0, 120);
+    if (!tsk) return;
+    onChange([...items, { id: newId(), text: tsk, done: false }]);
     setText('');
   };
   return (
@@ -277,12 +304,12 @@ function ChecklistField({ id, value, onChange, autoFocus }: { id: string; field:
             <input type="checkbox" checked={it.done} onChange={() => onChange(items.map((x) => (x.id === it.id ? { ...x, done: !x.done } : x)))} />
             <span class={it.done ? 'done' : ''}>{it.text}</span>
           </label>
-          <button type="button" class="mini" aria-label={`Remove ${it.text}`} onClick={() => onChange(items.filter((x) => x.id !== it.id))}><Icon name="x" size={14} /></button>
+          <button type="button" class="mini" aria-label={t('Remove {text}', { text: it.text })} onClick={() => onChange(items.filter((x) => x.id !== it.id))}><Icon name="x" size={14} /></button>
         </div>
       ))}
       <div class="check-add">
         <input
-          id={id} class="ctl" type="text" value={text} placeholder="Add an item" autoFocus={autoFocus} autocomplete="off"
+          id={id} class="ctl" type="text" value={text} placeholder={t('Add an item')} autoFocus={autoFocus} autocomplete="off"
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
           onBlur={add}
@@ -293,12 +320,12 @@ function ChecklistField({ id, value, onChange, autoFocus }: { id: string; field:
 }
 
 function RatingField({ field, value, onChange }: { field: FieldDef; value: number | undefined; onChange: (v: FieldValue) => void }) {
-  const labels = ['Very light', 'Light', 'Moderate', 'Hard', 'All out'];
+  const labels = [t('Very light'), t('Light'), t('Moderate'), t('Hard'), t('All out')];
   return (
     <div class="rating" role="radiogroup" aria-label={field.label}>
       {[1, 2, 3, 4, 5].map((n) => (
         <button
-          key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} of 5, ${labels[n - 1]}`}
+          key={n} type="button" role="radio" aria-checked={value === n} aria-label={t('{v} of 5, {v2}', { v: n, v2: labels[n - 1] })}
           class={`dot${value !== undefined && value !== null && n <= value ? ' on' : ''}`}
           onClick={() => onChange(value === n ? null : n)}
         >

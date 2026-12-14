@@ -1,11 +1,16 @@
+import { locale, T, t, tn } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { copyText, saveTextFile } from '../actions';
 import { store } from '../app';
-import { bestWindow, findings, periodStats, reportText, streak, timeGoalProgress, outcomeProgress, weekId, weekRange, type PeriodStats } from '../core/insights';
-import { DAY, HOUR, MIN, addDays, fmtDayLong, fmtDuration, fmtTime, startOfDay } from '../core/time';
+import { bestWindow, findings, periodStats, reportText, rotateHours, streak, timeGoalProgress, outcomeProgress, weekId, weekRange, type PeriodStats } from '../core/insights';
+import { DAY, HOUR, MIN, addDays, dayChange, fmtDayLong, fmtDuration, fmtTime, startOfDay } from '../core/time';
+import { restChecker } from '../core/activities';
+import { planFindings, planStats } from '../core/planstats';
+import { fmtEstimate } from '../core/tasks';
+import { timeByProject } from '../core/projects';
 import type { Category, ID } from '../core/types';
 import { GoalRow, goalName } from './Goals';
-import { catColor, plural } from './helpers';
+import { catColor } from './helpers';
 import { useData, useNow, useUi } from './hooks';
 import { Icon } from './icons';
 import { ui } from './ui-state';
@@ -14,7 +19,7 @@ const rangeText = (from: number, to: number): string => {
   const a = new Date(from);
   const b = new Date(addDays(to, -1));
   const sameMonth = a.getMonth() === b.getMonth();
-  return `${a.toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${b.toLocaleDateString([], sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
+  return `${a.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} – ${b.toLocaleDateString(locale(), sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`;
 };
 
 const delta = (cur: number, prev: number | undefined): { text: string; up: boolean } | null => {
@@ -33,17 +38,18 @@ export function Insights() {
   const isCurrent = now >= from && now < to;
   const future = from > now;
   const label = week ? rangeText(from, to) : fmtDayLong(from);
-  const headline = week ? (isCurrent ? 'This week' : weekRange(now).from - from === 7 * DAY ? 'Last week' : 'Week') : isCurrent ? 'Today' : startOfDay(now) - from === DAY ? 'Yesterday' : 'Day';
+  const headline = week ? (isCurrent ? t('This week') : weekRange(now).from - from === 7 * DAY ? t('Last week') : t('Week')) : isCurrent ? t('Today') : startOfDay(now) - from === DAY ? t('Yesterday') : t('Day');
 
   const version = s.getVersion();
   const data = useMemo(() => {
     const entries = s.entries();
-    const cur = periodStats(entries, from, to, now);
+    const rest = restChecker(s.categories());
+    const cur = periodStats(entries, from, to, now, rest);
     // A week still in progress is compared with the same stretch of last week, so it is not judged against a full one.
     const span = week && isCurrent ? Math.min(now, to) - from : to - from;
     const prevFrom = week ? addDays(from, -7) : addDays(from, -1);
-    const prev = periodStats(entries, prevFrom, week ? prevFrom + span : from, now);
-    const usual = week ? null : periodStats(entries, addDays(from, -7), from, now);
+    const prev = periodStats(entries, prevFrom, week ? prevFrom + span : from, now, rest);
+    const usual = week ? null : periodStats(entries, addDays(from, -7), from, now, rest);
     return { cur, prev, usual, partial: week && isCurrent };
   }, [version, from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -62,10 +68,10 @@ export function Insights() {
         return `${title}: ${p.label}`;
       }
       const o = outcomeProgress(g, s.entries(), now);
-      return `${title}: ${o.done}/${o.total} milestones${o.daysLeft !== null ? `, ${o.daysLeft < 0 ? 'overdue' : `${o.daysLeft} days left`}` : ''}`;
+      return `${title}: ${t('{done}/{total} milestones', { done: o.done, total: o.total })}${o.daysLeft !== null ? `, ${o.daysLeft < 0 ? t('overdue') : t('{n} days left', { n: o.daysLeft })}` : ''}`;
     });
   const buildReport = (): string => reportText({
-    title: week ? 'Week in review' : 'Day in review', range: label, stats: cur, prev: week ? prev : usual && usual.total ? { ...usual, total: usual.total / 7 } : null, categories: catMap, finds,
+    title: week ? t('Week in review') : t('Day in review'), range: label, stats: cur, prev: week ? prev : usual && usual.total ? { ...usual, total: usual.total / 7 } : null, categories: catMap, finds,
     goalLines: isCurrent || week ? goalLines() : [], reflection: week ? s.reflection(weekId(from)) : undefined,
   });
 
@@ -75,40 +81,43 @@ export function Insights() {
     <div class="insights">
       <header class="ins-head">
         <div>
-          <h2>Insights</h2>
+          <h2>{t('Insights')}</h2>
           <p class="sub">{headline} · {label}</p>
         </div>
         <div class="ins-tools">
-          <div class="seg-switch" role="radiogroup" aria-label="Period">
-            <button type="button" role="radio" aria-checked={week} class={week ? 'on' : ''} onClick={() => setMode('week')}>Week</button>
-            <button type="button" role="radio" aria-checked={!week} class={!week ? 'on' : ''} onClick={() => setMode('day')}>Day</button>
+          <div class="seg-switch" role="radiogroup" aria-label={t('Period')}>
+            <button type="button" role="radio" aria-checked={week} class={week ? 'on' : ''} onClick={() => setMode('week')}>{t('Week')}</button>
+            <button type="button" role="radio" aria-checked={!week} class={!week ? 'on' : ''} onClick={() => setMode('day')}>{t('Day')}</button>
           </div>
           <div class="day-nav">
-            <button type="button" class="icon-btn" aria-label={week ? 'Previous week' : 'Previous day'} onClick={() => go(-1)}><Icon name="left" /></button>
-            <button type="button" class="icon-btn" aria-label={week ? 'Next week' : 'Next day'} disabled={isCurrent || future || to > now + (week ? 7 : 1) * DAY} onClick={() => go(1)}><Icon name="right" /></button>
-            {!isCurrent && <button type="button" class="btn sm" onClick={() => ui.set({ report: { mode: report.mode, anchor: now } })}>{week ? 'This week' : 'Today'}</button>}
+            <button type="button" class="icon-btn" aria-label={week ? t('Previous week') : t('Previous day')} onClick={() => go(-1)}><Icon name="left" /></button>
+            <button type="button" class="icon-btn" aria-label={week ? t('Next week') : t('Next day')} disabled={isCurrent || future || to > now + (week ? 7 : 1) * DAY} onClick={() => go(1)}><Icon name="right" /></button>
+            {!isCurrent && <button type="button" class="btn sm" onClick={() => ui.set({ report: { mode: report.mode, anchor: now } })}>{week ? t('This week') : t('Today')}</button>}
           </div>
-          <button type="button" class="btn sm" onClick={() => void copyText(buildReport(), 'Report copied')} disabled={empty}><Icon name="copy" size={14} /> Copy report</button>
-          <button type="button" class="btn sm ghost" onClick={() => void saveTextFile(`tempo-${week ? 'week' : 'day'}-${new Date(from).toISOString().slice(0, 10)}.txt`, buildReport(), 'Report saved')} disabled={empty}><Icon name="download" size={14} /> Save</button>
+          <button type="button" class="btn sm" onClick={() => ui.set({ view: 'log' })}><Icon name="log" size={14} /> {t('Open log')}</button>
+          <button type="button" class="btn sm" onClick={() => void copyText(buildReport(), t('Report copied'))} disabled={empty}><Icon name="copy" size={14} /> {t('Copy report')}</button>
+          <button type="button" class="btn sm ghost" onClick={() => void saveTextFile(`tempo-${week ? 'week' : 'day'}-${new Date(from).toISOString().slice(0, 10)}.txt`, buildReport(), t('Report saved'))} disabled={empty}><Icon name="download" size={14} /> {t('Save')}</button>
         </div>
       </header>
 
-      <section class="card hero" aria-label="Summary">
+      <section class="card hero" aria-label={t('Summary')}>
         <div class="hero-main">
-          <span class="eyebrow">Tracked</span>
-          <div class="big xl">{cur.total ? fmtDuration(cur.total) : '0m'}</div>
+          <span class="eyebrow">{t('Tracked')}</span>
+          <div class="big xl">{cur.total ? fmtDuration(cur.total) : t('0m')}</div>
           <HeroDelta week={week} cur={cur} prev={prev} usual={usual} partial={data.partial} />
         </div>
         <dl class="hero-stats">
-          {week ? <Stat label="Days tracked" value={`${cur.trackedDays} of ${Math.max(cur.elapsedDays, cur.trackedDays) || 7}`} /> : <Stat label="Sessions" value={String(cur.sessions)} />}
-          {week && <Stat label="Sessions" value={String(cur.sessions)} />}
-          <Stat label="Breaks" value={cur.breaks >= MIN ? fmtDuration(cur.breaks) : '–'} />
-          <Stat label="Streak" value={streakN ? plural(streakN, 'day') : '–'} />
+          {week ? <Stat label={t('Days tracked')} value={t('{done} of {total}', { done: cur.trackedDays, total: Math.max(cur.elapsedDays, cur.trackedDays) || 7 })} /> : <Stat label={t('Sessions')} value={String(cur.sessions)} />}
+          {week && <Stat label={t('Sessions')} value={String(cur.sessions)} />}
+          {cur.rest >= 30 * MIN && <Stat label={t('Awake')} value={fmtDuration(cur.awake)} />}
+          {cur.rest >= 30 * MIN && <Stat label={t('Rest')} value={fmtDuration(cur.rest)} />}
+          <Stat label={t('Breaks')} value={cur.breaks >= MIN ? fmtDuration(cur.breaks) : '–'} />
+          <Stat label={t('Streak')} value={streakN ? tn(streakN, '{n} day', '{n} days') : '–'} />
         </dl>
         {cur.byCategory.length > 0 && (
           <div class="hero-bar">
-            <div class="stack" role="img" aria-label={`Time by category: ${cur.byCategory.map((c) => `${nameOf(catMap, c.categoryId)} ${fmtDuration(c.ms)}`).join(', ')}`}>
-              {cur.byCategory.map((c) => <span key={c.categoryId ?? 'none'} style={{ flex: c.ms, background: catColor(c.categoryId ? catMap.get(c.categoryId) : undefined) }} title={`${nameOf(catMap, c.categoryId)} ${fmtDuration(c.ms)}`} />)}
+            <div class="stack" role="img" aria-label={t('Time by category: {join}', { join: cur.byCategory.map((c) => `${nameOf(catMap, c.categoryId)} ${fmtDuration(c.ms)}`).join(', ') })}>
+              {cur.byCategory.map((c) => <span key={c.categoryId ?? 'none'} style={{ flex: c.ms, background: catColor(c.categoryId ? catMap.get(c.categoryId) : undefined) }} title={t('{nameOf} {fmtDuration}', { nameOf: nameOf(catMap, c.categoryId), fmtDuration: fmtDuration(c.ms) })} />)}
             </div>
           </div>
         )}
@@ -116,13 +125,13 @@ export function Insights() {
 
       {empty ? (
         <div class="card empty">
-          <strong>{future ? 'This period has not started' : 'Nothing tracked in this period'}</strong>
-          {future ? 'Come back later.' : 'Start the timer on Today, or add what you already did. Your report builds itself from that.'}
+          <strong>{future ? t('This period has not started') : t('Nothing tracked in this period')}</strong>
+          {future ? t('Come back later.') : t('Start the timer on Today, or add what you already did. Your report builds itself from that.')}
         </div>
       ) : (
         <div class="ins-grid">
-          <section class="card panel" aria-label="What stood out">
-            <h3 class="eyebrow">What stood out</h3>
+          <section class="card panel" aria-label={t('What stood out')}>
+            <h3 class="eyebrow">{t('What stood out')}</h3>
             <ul class="finds">
               {finds.map((f) => (
                 <li key={f.id} class={f.tone}><i aria-hidden="true" /><span>{f.text}</span></li>
@@ -130,12 +139,13 @@ export function Insights() {
             </ul>
           </section>
 
-          <section class="card panel" aria-label="Where it went">
-            <h3 class="eyebrow">Where it went</h3>
+          <section class="card panel" aria-label={t('Where it went')}>
+            <h3 class="eyebrow">{cur.rest >= 30 * MIN ? t('Where your waking time went') : t('Where it went')}</h3>
             <CategoryBars cur={cur} prev={week ? prev : null} catMap={catMap} />
+            {cur.rest >= 30 * MIN && <p class="sub small rest-note">{(cur.awake > 0 ? t('Rest, kept apart: {fmtDuration} · {pct}% of everything tracked', { fmtDuration: fmtDuration(cur.rest), pct: Math.round((cur.rest / cur.total) * 100) }) : t('Rest, kept apart: {fmtDuration}', { fmtDuration: fmtDuration(cur.rest) }))}</p>}
             {cur.byWork.length > 0 && (
               <>
-                <h4 class="sub-h">Biggest pieces of work</h4>
+                <h4 class="sub-h">{t('Biggest activities')}</h4>
                 <ul class="works">
                   {cur.byWork.slice(0, 5).map((w) => (
                     <li key={w.key}>
@@ -149,8 +159,8 @@ export function Insights() {
             )}
           </section>
 
-          <section class="card panel wide-2" aria-label="Rhythm">
-            <h3 class="eyebrow">{week ? 'Rhythm of the week' : 'Rhythm of the day'}</h3>
+          <section class="card panel wide-2" aria-label={t('Rhythm')}>
+            <h3 class="eyebrow">{week ? t('Rhythm of the week') : t('Rhythm of the day')}{cur.rest >= 30 * MIN ? ' · awake' : ''}</h3>
             {week && <DayBars cur={cur} catMap={catMap} now={now} />}
             <HourStrip hours={cur.hours} />
           </section>
@@ -159,13 +169,98 @@ export function Insights() {
         </div>
       )}
 
+      {!future && <PlanReview from={from} to={to} week={week} isCurrent={isCurrent} now={now} />}
+      {!future && <ProjectTime from={from} to={to} now={now} />}
       <GoalsSection />
       {week && !future && <ReflectionCard key={weekId(from)} week={weekId(from)} />}
     </div>
   );
 }
 
-const nameOf = (m: Map<ID, Category>, id: ID | null): string => (id ? m.get(id)?.name ?? 'Uncategorised' : 'No category');
+/** Where the time went by project, with the share of all tracked time that belonged to a project at all. */
+function ProjectTime({ from, to, now }: { from: number; to: number; now: number }) {
+  const s = useData();
+  const rows = useMemo(() => {
+    const byId = timeByProject(s.entries(), Object.values(s.snap.tasks ?? {}), from, to, now);
+    return [...byId.entries()]
+      .map(([id, ms]) => ({ project: s.project(id), ms }))
+      .filter((r) => r.project && r.ms >= MIN)
+      .sort((a, b) => b.ms - a.ms)
+      .slice(0, 6);
+  }, [s.getVersion(), from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rows.length) return null;
+  const top = rows[0].ms;
+  return (
+    <section class="card panel" aria-label={t('Time by project')}>
+      <h3 class="eyebrow">{t('By project')}</h3>
+      <ul class="proj-bars">
+        {rows.map(({ project, ms }) => {
+          const p = project as NonNullable<typeof project>;
+          return (
+            <li key={p.id}>
+              <button type="button" class="link-row" onClick={() => ui.openProject(p.id)}>
+                <span class="lr-name"><i class="swatch" style={{ background: catColor(s.category(p.categoryId)) }} />{p.name}</span>
+                <span class="mono">{fmtDuration(ms)}</span>
+              </button>
+              <div class="pbar"><span style={{ width: `${Math.round((ms / top) * 100)}%` }} /></div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** How the plan went: what got done, how realistic the estimates were, and how much of the time was spent on chosen work. */
+function PlanReview({ from, to, week, isCurrent, now }: { from: number; to: number; week: boolean; isCurrent: boolean; now: number }) {
+  const s = useData();
+  const version = s.getVersion();
+  const data = useMemo(() => {
+    const tasks = Object.values(s.snap.tasks ?? {});
+    const entries = s.entries();
+    const cur = planStats(tasks, entries, from, to, now);
+    // A week in progress is compared with the same stretch of the week before, like the rest of Insights.
+    const span = week && isCurrent ? Math.min(now, to) - from : to - from;
+    const prevFrom = addDays(from, week ? -7 : -1);
+    const prev = planStats(tasks, entries, prevFrom, week ? prevFrom + span : from, now);
+    return { cur, prev };
+  }, [version, from, to, Math.floor(now / MIN)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { cur, prev } = data;
+
+  if (!cur.planned) {
+    return (
+      <section class="card panel" aria-label={t('Plan versus reality')}>
+        <h3 class="eyebrow">{t('Plan vs. reality')}</h3>
+        <p class="sub">{t('Plan a day ahead and this fills in: what you finished, how long things really took against your estimates, and how much of your time went to the work you chose.')}</p>
+        <button type="button" class="btn sm" onClick={() => ui.set({ view: 'plan' })}><Icon name="plan" size={14} /> {t('Plan a day')}</button>
+      </section>
+    );
+  }
+
+  const finds = planFindings(cur, prev, week ? t('the week before') : t('the day before'), fmtEstimate);
+  const acc = cur.accuracy;
+  const accText = acc === null ? '–' : acc > 1.1 ? `+${Math.round((acc - 1) * 100)}%` : acc < 0.9 ? `−${Math.round((1 - acc) * 100)}%` : t('On target');
+  const accSub = acc === null ? t('Needs a few tracked tasks') : acc > 1.1 ? t('took longer than planned') : acc < 0.9 ? t('took less than planned') : t('estimates match reality');
+  const share = cur.tracked >= 30 * MIN ? Math.round((cur.onPlan / cur.tracked) * 100) : null;
+
+  return (
+    <section class="card panel" aria-label={t('Plan versus reality')}>
+      <h3 class="eyebrow">{t('Plan vs. reality')}</h3>
+      <dl class="pr-stats">
+        <div><dt>{t('Finished')}</dt><dd>{cur.done}<span> {t('of {planned}', { planned: cur.planned })}</span></dd><dd class="sub small">{cur.rate !== null ? t('{pct}% of the plan', { pct: Math.round(cur.rate * 100) }) : ''}</dd></div>
+        <div><dt>{t('Estimates')}</dt><dd class={acc !== null && acc > 1.1 ? 'warn' : ''}>{accText}</dd><dd class="sub small">{accSub}</dd></div>
+        <div><dt>{t('On plan')}</dt><dd>{share === null ? '–' : `${share}%`}</dd><dd class="sub small">{share === null ? t('of tracked time') : t('of tracked time was planned')}</dd></div>
+      </dl>
+      {finds.length > 0 && (
+        <ul class="finds">
+          {finds.map((f) => <li key={f.id} class={f.tone}><i aria-hidden="true" /><span>{f.text}</span></li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const nameOf = (m: Map<ID, Category>, id: ID | null): string => (id ? m.get(id)?.name ?? t('Uncategorised') : t('No category'));
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -180,19 +275,19 @@ function HeroDelta({ week, cur, prev, usual, partial }: { week: boolean; cur: Pe
   let base: number | null = null;
   let words = '';
   if (week) {
-    if (prev.total > 0) {
+    if (prev.total >= HOUR) {
       base = prev.total;
-      words = partial ? 'at this point last week' : 'than the week before';
+      words = partial ? t('at this point last week') : t('than the week before');
     }
-  } else if (usual && usual.total > 0) {
+  } else if (usual && usual.total >= HOUR) {
     base = usual.total / 7;
-    words = 'than your recent daily average';
+    words = t('than your recent daily average');
   }
-  if (base === null) return <p class="sub">{cur.total ? 'Nothing earlier to compare with yet.' : ''}</p>;
+  if (base === null) return <p class="sub">{cur.total ? t('Nothing earlier to compare with yet.') : ''}</p>;
   const d = delta(cur.total, base);
   return (
     <p class="sub hero-delta">
-      {d ? <><strong class={d.up ? 'up' : 'down'}>{d.text}</strong> {words}</> : `About the same ${words.replace('than ', 'as ')}`}
+      {d ? <><strong class={d.up ? 'up' : 'down'}>{d.text}</strong> {words}</> : t('About the same as {words}', { words: words.replace(/^than /, '') })}
     </p>
   );
 }
@@ -203,16 +298,16 @@ function CategoryBars({ cur, prev, catMap }: { cur: PeriodStats; prev: PeriodSta
   return (
     <ul class="catbars">
       {cur.byCategory.slice(0, 8).map((c) => {
-        const d = prev && prev.total > 0 ? delta(c.ms, before.get(c.categoryId) ?? 0) : null;
+        const d = prev && prev.total >= HOUR ? delta(c.ms, before.get(c.categoryId) ?? 0) : null;
         const cat = c.categoryId ? catMap.get(c.categoryId) : undefined;
         return (
           <li key={c.categoryId ?? 'none'}>
             <div class="cb-top">
               <span class="swatch" style={{ background: catColor(cat) }} />
               <span class="nm">{nameOf(catMap, c.categoryId)}</span>
-              {d && <span class={`cb-delta ${d.up ? 'up' : 'down'}`} title="Compared with last week">{d.text}</span>}
+              {d && <span class={`cb-delta ${d.up ? 'up' : 'down'}`} title={t('Compared with last week')}>{d.text}</span>}
               <span class="v">{fmtDuration(c.ms)}</span>
-              <span class="pc">{Math.round((c.ms / Math.max(1, cur.total)) * 100)}%</span>
+              <span class="pc">{Math.round((c.ms / Math.max(1, cur.awake)) * 100)}%</span>
             </div>
             <div class="cb-track"><span style={{ width: `${Math.max(2, (c.ms / max) * 100)}%`, background: catColor(cat) }} /></div>
           </li>
@@ -225,13 +320,13 @@ function CategoryBars({ cur, prev, catMap }: { cur: PeriodStats; prev: PeriodSta
 function DayBars({ cur, catMap, now }: { cur: PeriodStats; catMap: Map<ID, Category>; now: number }) {
   const max = Math.max(HOUR, ...cur.days.map((d) => d.ms));
   return (
-    <div class="daybars" role="group" aria-label="Time per day">
+    <div class="daybars" role="group" aria-label={t('Time per day')}>
       {cur.days.map((d) => {
-        const label = new Date(d.day).toLocaleDateString([], { weekday: 'short' });
+        const label = new Date(d.day).toLocaleDateString(locale(), { weekday: 'short' });
         const parts = [...d.byCategory.entries()].sort((a, b) => b[1] - a[1]);
         const future = d.day > now;
         return (
-          <button key={d.day} type="button" class={`dcol${d.day === startOfDay(now) ? ' today' : ''}`} disabled={future} aria-label={`${label}, ${d.ms ? fmtDuration(d.ms) : 'nothing tracked'}. Open this day.`} onClick={() => ui.set({ report: { mode: 'day', anchor: d.day + 12 * HOUR } })}>
+          <button key={d.day} type="button" class={`dcol${d.day === startOfDay(now) ? ' today' : ''}`} disabled={future} aria-label={t('{label}, {v}. Open this day.', { label, v: d.ms ? t('{time} awake', { time: fmtDuration(d.ms) }) : d.rest ? t('only rest tracked') : t('nothing tracked') })} onClick={() => ui.set({ report: { mode: 'day', anchor: d.day + 12 * HOUR } })}>
             <span class="dval">{d.ms ? (d.ms / HOUR).toFixed(1) : '–'}</span>
             <span class="dtrack">
               <span class="dstack" style={{ height: `${d.ms ? Math.max(4, (d.ms / max) * 100) : 0}%` }}>
@@ -247,25 +342,30 @@ function DayBars({ cur, catMap, now }: { cur: PeriodStats; catMap: Map<ID, Categ
 }
 
 function HourStrip({ hours }: { hours: number[] }) {
-  const max = Math.max(1, ...hours);
-  const win = bestWindow(hours);
-  const first = Math.max(0, hours.findIndex((v) => v > 0) - 1);
-  const lastIdx = hours.length - 1 - [...hours].reverse().findIndex((v) => v > 0);
+  // Listed from the hour the day starts, so a night owl's evening is not split across the two ends of the strip.
+  const shiftH = Math.floor(dayChange() / 60);
+  const rot = rotateHours(hours, shiftH);
+  const clock = (i: number): number => (i + shiftH) % 24;
+  const max = Math.max(1, ...rot);
+  const win = bestWindow(rot);
+  const first = Math.max(0, rot.findIndex((v) => v > 0) - 1);
+  const lastIdx = rot.length - 1 - [...rot].reverse().findIndex((v) => v > 0);
   const lo = Math.min(first, 6);
   const hi = Math.max(lastIdx + 1, 20);
-  const shown = hours.map((v, h) => ({ v, h })).filter(({ h }) => h >= lo && h <= hi);
+  const shown = rot.map((v, i) => ({ v, i })).filter(({ i }) => i >= lo && i <= hi);
+  const p = (h: number) => String(h).padStart(2, '0');
   return (
     <div class="hours">
-      <h4 class="sub-h">By hour of day</h4>
-      <div class="hstrip" role="img" aria-label={win ? `Most active between ${win.start}:00 and ${win.end}:00` : 'Time by hour of the day'}>
-        {shown.map(({ v, h }) => (
-          <span key={h} class={win && h >= win.start && h < win.end ? 'best' : ''} title={`${String(h).padStart(2, '0')}:00 · ${fmtDuration(v)}`}>
+      <h4 class="sub-h">{t('By hour of day')}</h4>
+      <div class="hstrip" role="img" aria-label={win ? t('Most active between {from}:00 and {to}:00', { from: p(clock(win.start)), to: p(clock(win.end)) }) : t('Time by hour of the day')}>
+        {shown.map(({ v, i }) => (
+          <span key={i} class={win && i >= win.start && i < win.end ? 'best' : ''} title={t('{p}:00 · {fmtDuration}', { p: p(clock(i)), fmtDuration: fmtDuration(v) })}>
             <i style={{ opacity: v ? 0.18 + 0.82 * (v / max) : 0.06 }} />
-            {h % 3 === 0 && <em>{String(h).padStart(2, '0')}</em>}
+            {clock(i) % 3 === 0 && <em>{p(clock(i))}</em>}
           </span>
         ))}
       </div>
-      {win && <p class="sub small">Your busiest stretch: {String(win.start).padStart(2, '0')}:00 to {String(win.end).padStart(2, '0')}:00.</p>}
+      {win && <p class="sub small">{t('Your busiest stretch while awake: {p}:00 to {p2}:00.', { p: p(clock(win.start)), p2: p(clock(win.end)) })}</p>}
     </div>
   );
 }
@@ -275,8 +375,8 @@ function SessionList({ from, to, catMap, now }: { from: number; to: number; catM
   const list = s.entries().filter((e) => e.start < to && (e.end ?? now) > from).sort((a, b) => (b.end ?? now) - b.start - ((a.end ?? now) - a.start)).slice(0, 6);
   if (!list.length) return null;
   return (
-    <section class="card panel wide-2" aria-label="Longest sessions">
-      <h3 class="eyebrow">Longest sessions</h3>
+    <section class="card panel wide-2" aria-label={t('Longest sessions')}>
+      <h3 class="eyebrow">{t('Longest sessions')}</h3>
       <ul class="works sessions">
         {list.map((e) => (
           <li key={e.id}>
@@ -300,24 +400,24 @@ function GoalsSection() {
   const time = active.filter((g) => g.kind === 'time');
   const outcomes = active.filter((g) => g.kind === 'outcome').sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'));
   return (
-    <section class="card panel goals-sec" aria-label="Goals">
+    <section class="card panel goals-sec" aria-label={t('Goals')}>
       <div class="card-head">
-        <h3 class="eyebrow">Goals</h3>
-        <button type="button" class="btn sm" onClick={() => ui.openGoal('new')}><Icon name="plus" size={14} /> Add goal</button>
+        <h3 class="eyebrow">{t('Goals')}</h3>
+        <button type="button" class="btn sm" onClick={() => ui.openGoal('new')}><Icon name="plus" size={14} /> {t('Add goal')}</button>
       </div>
       {!active.length && !done.length ? (
         <div class="goal-start">
-          <p class="sub">Goals turn your tracked time into something you can aim at. Two kinds, both simple.</p>
+          <p class="sub">{t('Goals turn your tracked time into something you can aim at. Two kinds, both simple.')}</p>
           <div class="starters">
             <button type="button" class="starter" onClick={() => ui.openGoal('new', { kind: 'time', metric: 'hours', amount: 5, period: 'week' })}>
               <Icon name="target" size={18} />
-              <strong>Keep up a target</strong>
-              <span>For example 5 hours of Learning every week.</span>
+              <strong>{t('Keep up a target')}</strong>
+              <span>{t('For example 5 hours of Learning every week.')}</span>
             </button>
             <button type="button" class="starter" onClick={() => ui.openGoal('new', { kind: 'outcome' })}>
               <Icon name="flag" size={18} />
-              <strong>Finish something</strong>
-              <span>An outcome with a few milestones and a date.</span>
+              <strong>{t('Finish something')}</strong>
+              <span>{t('An outcome with a few milestones and a date.')}</span>
             </button>
           </div>
         </div>
@@ -326,13 +426,13 @@ function GoalsSection() {
           {time.length > 0 && <ul class="goals">{time.map((g) => <GoalRow key={g.id} goal={g} />)}</ul>}
           {outcomes.length > 0 && (
             <>
-              {time.length > 0 && <h4 class="sub-h">Outcomes</h4>}
+              {time.length > 0 && <h4 class="sub-h">{t('Outcomes')}</h4>}
               <ul class="goals">{outcomes.map((g) => <GoalRow key={g.id} goal={g} />)}</ul>
             </>
           )}
           {done.length > 0 && (
             <details class="done-goals">
-              <summary>{plural(done.length, 'finished goal')}</summary>
+              <summary>{tn(done.length, '{n} finished goal', '{n} finished goals')}</summary>
               <ul class="goals">{done.map((g) => <GoalRow key={g.id} goal={g} />)}</ul>
             </details>
           )}
@@ -344,7 +444,7 @@ function GoalsSection() {
 
 /* ---------- the weekly look back ---------- */
 
-const MOODS = ['Rough', 'So-so', 'Okay', 'Good', 'Great'];
+const MOODS = [T('Rough'), T('So-so'), T('Okay'), T('Good'), T('Great')];
 
 function ReflectionCard({ week }: { week: string }) {
   const s = useData();
@@ -376,30 +476,30 @@ function ReflectionCard({ week }: { week: string }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section class="card panel reflect" aria-label="Weekly reflection">
+    <section class="card panel reflect" aria-label={t('Weekly reflection')}>
       <div class="card-head">
-        <h3 class="eyebrow">Look back</h3>
-        <span class="save-state" aria-live="polite">{state === 'saving' ? 'Saving…' : state === 'saved' || saved ? 'Saved' : ''}</span>
+        <h3 class="eyebrow">{t('Look back')}</h3>
+        <span class="save-state" aria-live="polite">{state === 'saving' ? t('Saving…') : state === 'saved' || saved ? t('Saved') : ''}</span>
       </div>
       {before?.change?.trim() && (
-        <p class="last-aim"><Icon name="sparkle" size={13} /> <span>Last week you wanted to: <strong>{before.change}</strong></span></p>
+        <p class="last-aim"><Icon name="sparkle" size={13} /> <span>{t('Last week you wanted to:')} <strong>{before.change}</strong></span></p>
       )}
       <div class="field">
-        <span class="flabel" id={`mood-${week}`}>How did the week feel?</span>
+        <span class="flabel" id={`mood-${week}`}>{t('How did the week feel?')}</span>
         <div class="moods" role="radiogroup" aria-labelledby={`mood-${week}`}>
           {MOODS.map((m, i) => (
-            <button key={m} type="button" role="radio" aria-checked={mood === i + 1} class={mood === i + 1 ? 'on' : ''} onClick={() => { const next = mood === i + 1 ? undefined : i + 1; setMood(next); latest.current.mood = next; later(); }}>{m}</button>
+            <button key={m} type="button" role="radio" aria-checked={mood === i + 1} class={mood === i + 1 ? 'on' : ''} onClick={() => { const next = mood === i + 1 ? undefined : i + 1; setMood(next); latest.current.mood = next; later(); }}>{t(m)}</button>
           ))}
         </div>
       </div>
       <div class="grid2">
         <div class="field">
-          <label for={`well-${week}`}>What went well?</label>
-          <textarea id={`well-${week}`} class="ctl" rows={3} maxLength={500} value={wentWell} placeholder="A win, a habit that held, something you finished" onInput={(e) => { setWentWell(e.currentTarget.value); latest.current.wentWell = e.currentTarget.value; later(); }} onBlur={commit} />
+          <label for={`well-${week}`}>{t('What went well?')}</label>
+          <textarea id={`well-${week}`} class="ctl" rows={3} maxLength={500} value={wentWell} placeholder={t('A win, a habit that held, something you finished')} onInput={(e) => { setWentWell(e.currentTarget.value); latest.current.wentWell = e.currentTarget.value; later(); }} onBlur={commit} />
         </div>
         <div class="field">
-          <label for={`change-${week}`}>One thing to change next week</label>
-          <textarea id={`change-${week}`} class="ctl" rows={3} maxLength={500} value={change} placeholder="Small and specific. It will be shown to you next week." onInput={(e) => { setChange(e.currentTarget.value); latest.current.change = e.currentTarget.value; later(); }} onBlur={commit} />
+          <label for={`change-${week}`}>{t('One thing to change next week')}</label>
+          <textarea id={`change-${week}`} class="ctl" rows={3} maxLength={500} value={change} placeholder={t('Small and specific. It will be shown to you next week.')} onInput={(e) => { setChange(e.currentTarget.value); latest.current.change = e.currentTarget.value; later(); }} onBlur={commit} />
         </div>
       </div>
     </section>

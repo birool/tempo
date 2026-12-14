@@ -9,7 +9,7 @@ const STORE_OUTBOX = 'outbox';
 
 export interface OutboxChange {
   key: string;
-  type: 'entry' | 'category' | 'goal' | 'reflection' | 'task' | 'preferences';
+  type: 'entry' | 'category' | 'goal' | 'reflection' | 'task' | 'project' | 'preferences';
   id: string;
   baseVersion: number;
   payload: Record<string, unknown>;

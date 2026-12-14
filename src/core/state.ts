@@ -1,7 +1,8 @@
 // src\core\state.ts
-import type { Category, Entry, EntrySource, FieldData, Goal, ID, Prefs, Reflection, Snapshot, Task } from './types';
+import { activeContext, openSecondary } from './layers';
+import type { Category, Entry, EntrySource, FieldData, Goal, ID, Prefs, Project, Reflection, Snapshot, Task } from './types';
 import { DEFAULT_PREFS, colorForName, seedCategories } from './schema';
-import { addDays, atHour, isPaused, isRunning, pauseEntry, resumeEntry, startOfDay, stopEntry, weekKey } from './time';
+import { addDays, atHour, dayChange, isPaused, isRunning, pauseEntry, resumeEntry, setDayChange, startOfDay, stopEntry, weekKey } from './time';
 
 export const newId = (): ID =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -9,7 +10,7 @@ export const newId = (): ID =>
     : Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
 export function emptySnapshot(now: number): Snapshot {
-  return { entries: {}, categories: seedCategories(now), prefs: { ...DEFAULT_PREFS }, goals: {}, reflections: {}, tasks: {} };
+  return { entries: {}, categories: seedCategories(now), prefs: { ...DEFAULT_PREFS }, goals: {}, reflections: {}, tasks: {}, projects: {} };
 }
 
 /* ---------- merge (last write wins per item) ---------- */
@@ -61,12 +62,17 @@ export function mergeSnapshots(local: Snapshot, remote: Partial<Snapshot>, now: 
   for (const [id, r] of Object.entries(remoteTasks)) if (!tasks[id] || r.updatedAt > tasks[id].updatedAt) tasks[id] = r;
   for (const [id, l] of Object.entries(local.tasks ?? {})) if (l.updatedAt > (remoteTasks[id]?.updatedAt ?? -1)) pushCategories = true;
 
+  const projects: Record<ID, Project> = { ...(local.projects ?? {}) };
+  const remoteProjects = remote.projects ?? {};
+  for (const [id, r] of Object.entries(remoteProjects)) if (!projects[id] || r.updatedAt > projects[id].updatedAt) projects[id] = r;
+  for (const [id, l] of Object.entries(local.projects ?? {})) if (l.updatedAt > (remoteProjects[id]?.updatedAt ?? -1)) pushCategories = true;
+
   let prefs = local.prefs;
   let pushPrefs = false;
   if (remote.prefs && remote.prefs.updatedAt > local.prefs.updatedAt) prefs = remote.prefs;
   else if (local.prefs.updatedAt > (remote.prefs?.updatedAt ?? 0)) pushPrefs = true;
 
-  const merged: Snapshot = { entries, categories, prefs, goals, reflections, tasks };
+  const merged: Snapshot = { entries, categories, prefs, goals, reflections, tasks, projects };
   const fixed = normalizeRunning(merged, now);
   for (const id of fixed) if (!pushEntries.includes(id)) pushEntries.push(id);
   return { merged, push: { entries: pushEntries, categories: pushCategories, prefs: pushPrefs } };
@@ -146,6 +152,10 @@ export interface StartInput {
   source?: EntrySource;
   /** The planned task this timer works on. */
   taskId?: ID;
+  /** The project this time counts toward. */
+  projectId?: ID;
+  /** Where this happens. Left out, it is inherited from what was running; null means none. */
+  ctx?: string | null;
 }
 
 type Listener = () => void;
@@ -157,11 +167,14 @@ export class Store {
   away: AwayInfo | null = null;
   dirty: Dirty = { weeks: new Set(), categories: false, prefs: false };
   onDirty: () => void = () => {};
+  /** Called when a load, merge or setting moves the hour at which days begin, so views pinned to "today" can re-aim. */
+  onDayChange: () => void = () => {};
   private listeners = new Set<Listener>();
   private version = 0;
 
   constructor(snap: Snapshot) {
     this.snap = snap;
+    setDayChange(snap.prefs?.dayChange);
   }
 
   subscribe = (fn: Listener): (() => void) => {
@@ -171,19 +184,33 @@ export class Store {
   getVersion = (): number => this.version;
 
   private emit(): void {
+    // Every way the snapshot can change (load, sync merge, settings) passes through here, so the day change is always current.
+    const before = dayChange();
+    setDayChange(this.snap.prefs?.dayChange);
+    const moved = dayChange() !== before;
     this.version++;
+    if (moved) this.onDayChange();
     this.listeners.forEach((l) => l());
   }
 
   /* ----- reads ----- */
   entries(): Entry[] {
-    return Object.values(this.snap.entries).filter((e) => !e.deleted);
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && !e.inbox);
+  }
+  /** Notes waiting to be placed in the day, newest first. */
+  inboxItems(): Entry[] {
+    return Object.values(this.snap.entries).filter((e) => !e.deleted && e.inbox).sort((a, b) => b.createdAt - a.createdAt);
   }
   categories(): Category[] {
     return Object.values(this.snap.categories).filter((c) => !c.deleted);
   }
   category(id: ID | null): Category | undefined {
     return id ? this.snap.categories[id] : undefined;
+  }
+  areasOf(p: Project): Category[] {
+    return (p.categoryIds ?? (p.categoryId ? [p.categoryId] : []))
+      .map((id) => this.category(id))
+      .filter((c): c is Category => !!c);
   }
   running(): Entry | undefined {
     return this.entries().find((e) => isRunning(e));
@@ -248,16 +275,24 @@ export class Store {
   startEntry(input: StartInput, now: number): Entry {
     const start = Math.min(input.start ?? now, now);
     const current = this.running();
+    let carried: ReturnType<typeof openSecondary>;
     if (current) {
       // A start inside the running entry cuts it there. A backdated start from before the running entry began
       // would leave it with no time at all, so it is stopped now instead and the two overlap (the UI flags that).
       const cutAt = start > current.start ? start : now;
-      this.putEntry({ ...stopEntry(current, cutAt), updatedAt: now }, current);
+      const stopped = stopEntry(current, cutAt);
+      // An open secondary activity ends with the primary one here and carries on in the new one.
+      carried = openSecondary(current);
+      this.putEntry({ ...stopped, ...(carried ? { secondary: (current.secondary ?? []).map((s) => (s.end === null ? { ...s, end: Math.max(cutAt, s.start + 1) } : s)) } : {}), updatedAt: now }, current);
     }
+    const ctx = input.ctx === undefined ? (current ? current.ctx : activeContext(Object.values(this.snap.entries), start)) : input.ctx ?? undefined;
     const e: Entry = {
       id: newId(), title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start, end: null,
       pauses: [], data: input.data ?? {}, note: input.note ?? '', source: input.source ?? 'timer', createdAt: now, updatedAt: now,
       ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      ...(ctx ? { ctx } : {}),
+      ...(carried ? { secondary: [{ id: newId(), title: carried.title, categoryId: carried.categoryId, ...(carried.taskId ? { taskId: carried.taskId } : {}), start, end: null }] } : {}),
     };
     this.putEntry(e);
     this.changed();
@@ -269,6 +304,9 @@ export class Store {
       id: newId(), title: input.title.trim(), categoryId: input.categoryId, tags: input.tags ?? [], start: input.start ?? now,
       end: Math.max(input.end, input.start ?? now), pauses: [], data: input.data ?? {}, note: input.note ?? '',
       source: input.source ?? 'manual', createdAt: now, updatedAt: now,
+      ...(input.ctx ? { ctx: input.ctx } : {}),
+      ...(input.taskId ? { taskId: input.taskId } : {}),
+      ...(input.projectId ? { projectId: input.projectId } : {}),
     };
     this.putEntry(e);
     this.changed();
@@ -410,6 +448,25 @@ export class Store {
       return s;
     });
     this.snap = { ...this.snap, tasks: next };
+    this.dirty.categories = true;
+    this.changed();
+    return saved;
+  }
+
+  /* ----- projects ----- */
+  projects(): Project[] {
+    return Object.values(this.snap.projects ?? {}).filter((p) => !p.deleted);
+  }
+
+  project(id: ID | null | undefined): Project | undefined {
+    const p = id ? this.snap.projects?.[id] : undefined;
+    return p && !p.deleted ? p : undefined;
+  }
+
+  saveProject(project: Project, now: number): Project {
+    const prev = this.snap.projects?.[project.id];
+    const saved: Project = { ...project, createdAt: project.createdAt || now, updatedAt: Math.max(now, (prev?.updatedAt ?? project.updatedAt) + 1) };
+    this.snap = { ...this.snap, projects: { ...(this.snap.projects ?? {}), [saved.id]: saved } };
     this.dirty.categories = true;
     this.changed();
     return saved;

@@ -1,9 +1,10 @@
+import { t, tn } from '../i18n';
 import { useState } from 'preact/hooks';
 import { deleteEntry, exportData, repeatEntry } from '../actions';
 import { entryDetails, formatValue } from '../core/fields';
 import { activeMs, dayLabel, fmtDayLong, fmtDuration, fmtTime, startOfDay } from '../core/time';
 import type { Entry } from '../core/types';
-import { catColor, entryName, plural } from './helpers';
+import { catColor, entryName } from './helpers';
 import { useData, useNow } from './hooks';
 import { Icon } from './icons';
 import { addEntryDefaults } from './Timeline';
@@ -14,7 +15,7 @@ const PAGE_DAYS = 14;
 function searchText(e: Entry, s: ReturnType<typeof useData>): string {
   const cat = s.category(e.categoryId);
   const fieldText = cat ? cat.fields.map((f) => formatValue(f, e.data[f.key])).join(' ') : '';
-  return `${entryName(e)} ${cat?.name ?? ''} ${e.tags.map((t) => `#${t}`).join(' ')} ${e.note} ${fieldText}`.toLowerCase();
+  return `${entryName(e)} ${cat?.name ?? ''} ${e.tags.map((tsk) => `#${tsk}`).join(' ')} ${e.note} ${fieldText}`.toLowerCase();
 }
 
 function Row({ e, now }: { e: Entry; now: number }) {
@@ -26,37 +27,39 @@ function Row({ e, now }: { e: Entry; now: number }) {
   return (
     <li class="row" data-id={e.id}>
       <span class="swatch" style={{ background: catColor(cat) }} />
-      <button type="button" class="row-main" onClick={() => ui.openEntry(e)} aria-label={`Edit ${name}`}>
+      <button type="button" class="row-main" onClick={() => ui.openEntry(e)} aria-label={t('Edit {name}', { name })}>
         <span class="row-title">
           {name}
-          {running && <span class="badge">Running</span>}
-          {e.source === 'sample' && <span class="badge muted">Sample</span>}
+          {running && <span class="badge">{t('Running')}</span>}
+          {e.source === 'sample' && <span class="badge muted">{t('Sample')}</span>}
+          {e.certainty === 'estimated' && <span class="badge muted" title={t('A best guess')}>{t('Estimated')}</span>}
+          {e.certainty !== 'estimated' && e.corrected && <span class="badge muted" title={t('Times edited after tracking')}>{t('Edited')}</span>}
         </span>
         <span class="row-meta">
           {cat && <span>{cat.name}</span>}
           {details.map((d) => (
             <span key={d}>{d}</span>
           ))}
-          {e.tags.map((t) => (
-            <span key={t}>#{t}</span>
+          {e.tags.map((tsk) => (
+            <span key={tsk}>#{tsk}</span>
           ))}
         </span>
         {e.note && <span class="row-notes">{e.note}</span>}
       </button>
       <span class="row-time">
-        {fmtTime(e.start)} – {running ? 'now' : fmtTime(e.end as number)}
+        {fmtTime(e.start)} – {running ? t('now') : fmtTime(e.end as number)}
       </span>
       <span class="row-dur">{fmtDuration(activeMs(e, now))}</span>
       <span class="row-actions">
         {!running && (
-          <button type="button" class="mini" title="Start again" aria-label={`Start ${name} again`} onClick={() => repeatEntry(e)}>
+          <button type="button" class="mini" title={t('Start again')} aria-label={t('Start {name} again', { name })} onClick={() => repeatEntry(e)}>
             <Icon name="repeat" size={15} />
           </button>
         )}
-        <button type="button" class="mini" title="Edit" aria-label={`Edit ${name}`} onClick={() => ui.openEntry(e)}>
+        <button type="button" class="mini" title={t('Edit')} aria-label={t('Edit {name}', { name })} onClick={() => ui.openEntry(e)}>
           <Icon name="edit" size={15} />
         </button>
-        <button type="button" class="mini del" title="Delete" aria-label={`Delete ${name}`} onClick={() => deleteEntry(e.id)}>
+        <button type="button" class="mini del" title={t('Delete')} aria-label={t('Delete {name}', { name })} onClick={() => deleteEntry(e.id)}>
           <Icon name="trash" size={15} />
         </button>
       </span>
@@ -98,46 +101,46 @@ export function Log() {
     <div class="log">
       <header class="log-head">
         <div>
-          <h2>Log</h2>
-          <p class="sub">{plural(filtered.length, 'entry', 'entries')}{filtering ? ' match' : ''}</p>
+          <h2>{t('Log')}</h2>
+          <p class="sub">{filtering ? tn(filtered.length, '{n} entry matches', '{n} entries match') : tn(filtered.length, '{n} entry', '{n} entries')}</p>
         </div>
         <div class="log-tools">
           <div class="search">
             <Icon name="search" size={16} />
             <input
-              id="log-search" class="ctl" type="search" placeholder="Search title, category, tag, note" aria-label="Search the log"
+              id="log-search" class="ctl" type="search" placeholder={t('Search title, category, tag, note')} aria-label={t('Search the log')}
               value={q} onInput={(e) => setQ(e.currentTarget.value)}
             />
           </div>
-          <label class="sr" for="log-cat">Filter by category</label>
+          <label class="sr" for="log-cat">{t('Filter by category')}</label>
           <select id="log-cat" class="ctl select" value={cat} onChange={(e) => setCat(e.currentTarget.value)}>
-            <option value="all">All categories</option>
+            <option value="all">{t('All categories')}</option>
             {cats.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
-            {used.has(null) && <option value="none">No category</option>}
+            {used.has(null) && <option value="none">{t('No category')}</option>}
           </select>
           <button type="button" class="btn" onClick={() => ui.openNew(addEntryDefaults(now))}>
-            <Icon name="plus" size={14} /> Add entry
+            <Icon name="plus" size={14} /> {t('Add entry')}
           </button>
           <button type="button" class="btn ghost" onClick={() => void exportData('csv')}>
-            <Icon name="download" size={15} /> CSV
+            <Icon name="download" size={15} /> {t('CSV')}
           </button>
           <button type="button" class="btn ghost" onClick={() => void exportData('json')}>
-            <Icon name="download" size={15} /> JSON
+            <Icon name="download" size={15} /> {t('JSON')}
           </button>
         </div>
       </header>
 
       {!shown.length ? (
         <div class="card empty">
-          <strong>{filtering ? 'Nothing matches' : 'No entries yet'}</strong>
-          {filtering ? 'Try a different word or clear the filter.' : 'Start the timer on Today, or add something you already did.'}
+          <strong>{filtering ? t('Nothing matches') : t('No entries yet')}</strong>
+          {filtering ? t('Try a different word or clear the filter.') : t('Start the timer on Today, or add something you already did.')}
           {filtering ? (
-            <button type="button" class="btn sm" onClick={() => { setQ(''); setCat('all'); }}>Clear filters</button>
+            <button type="button" class="btn sm" onClick={() => { setQ(''); setCat('all'); }}>{t('Clear filters')}</button>
           ) : (
             <button type="button" class="btn sm" onClick={() => ui.openNew(addEntryDefaults(now))}>
-              <Icon name="plus" size={14} /> Add an entry
+              <Icon name="plus" size={14} /> {t('Add an entry')}
             </button>
           )}
         </div>
@@ -148,7 +151,7 @@ export function Log() {
               <strong>{dayLabel(g.day, now)}</strong>
               <span class="date">{fmtDayLong(g.day)}</span>
               <span class="spacer" />
-              <span>{fmtDuration(g.total)} · {plural(g.items.length, 'session')}</span>
+              <span>{fmtDuration(g.total)} · {tn(g.items.length, '{n} session', '{n} sessions')}</span>
             </div>
             <ul class="card rows">
               {g.items.map((e) => (
@@ -161,7 +164,7 @@ export function Log() {
 
       {groups.length > days && (
         <div class="more-days">
-          <button type="button" class="btn" onClick={() => setDays(days + PAGE_DAYS)}>Show earlier days</button>
+          <button type="button" class="btn" onClick={() => setDays(days + PAGE_DAYS)}>{t('Show earlier days')}</button>
         </div>
       )}
     </div>

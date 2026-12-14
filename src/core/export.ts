@@ -7,17 +7,11 @@ const csvCell = (v: unknown): string => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function toJson(snap: Snapshot): string {
-  const entries = Object.values(snap.entries).filter((e) => !e.deleted && e.source !== 'sample');
-  const categories = Object.values(snap.categories).filter((c) => !c.deleted);
-  return JSON.stringify({ app: 'tempo', version: 1, exportedAt: new Date().toISOString(), categories, entries, tasks: Object.values(snap.tasks ?? {}).filter((t) => !t.deleted), prefs: snap.prefs }, null, 2);
-}
-
 export function toCsv(snap: Snapshot, now: number): string {
   const cats = snap.categories;
   const head = ['start', 'end', 'active_minutes', 'break_minutes', 'title', 'category', 'tags', 'note', 'details'];
   const rows = Object.values(snap.entries)
-    .filter((e: Entry) => !e.deleted && e.source !== 'sample')
+    .filter((e: Entry) => !e.deleted && !e.inbox && e.source !== 'sample')
     .sort((a, b) => a.start - b.start)
     .map((e) => [
       new Date(e.start).toISOString(),

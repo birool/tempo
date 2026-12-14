@@ -1,3 +1,4 @@
+import { locale, t } from '../i18n';
 import type { Entry, Gap, Pause } from './types';
 
 export const MIN = 60_000;
@@ -34,15 +35,15 @@ function pauseOverlap(pauses: Pause[], from: number, to: number, now: number): n
  */
 export function activeMs(e: Entry, now: number, from = -Infinity, to = Infinity): number {
   const s = Math.max(e.start, from);
-  const t = Math.min(endOf(e, now), to);
-  if (t <= s) return 0;
-  return Math.max(0, t - s - pauseOverlap(e.pauses, s, t, now));
+  const tsk = Math.min(endOf(e, now), to);
+  if (tsk <= s) return 0;
+  return Math.max(0, tsk - s - pauseOverlap(e.pauses, s, tsk, now));
 }
 
 export function breakMs(e: Entry, now: number): number {
   const s = e.start;
-  const t = endOf(e, now);
-  return t > s ? pauseOverlap(e.pauses, s, t, now) : 0;
+  const tsk = endOf(e, now);
+  return tsk > s ? pauseOverlap(e.pauses, s, tsk, now) : 0;
 }
 
 /* ---------- state transitions (pure) ---------- */
@@ -130,11 +131,39 @@ export function findGaps(entries: Entry[], windowStart: number, windowEnd: numbe
 
 /* ---------- days ---------- */
 
-export function startOfDay(ts: number): number {
+/**
+ * Where a day begins. Most people's day does not change at midnight: someone who goes to bed at 3am is still in
+ * "yesterday" at 1am. The day change is a number of minutes after local midnight (0 = midnight). It is a setting
+ * (`Prefs.dayChange`) applied once when the data loads or the setting changes; every day-based calculation then
+ * follows it, while storage (weeks, months) keeps using the calendar.
+ */
+let DAY_CHANGE = 0;
+export const MAX_DAY_CHANGE = 12 * 60;
+
+export function setDayChange(minutes: number | undefined): void {
+  const m = Number.isFinite(minutes) ? Math.round(minutes as number) : 0;
+  DAY_CHANGE = Math.min(Math.max(m, 0), MAX_DAY_CHANGE);
+}
+
+export const dayChange = (): number => DAY_CHANGE;
+
+/** Real local midnight of the calendar day containing `ts`. Used for storage buckets, never for "the day". */
+export function calendarMidnight(ts: number): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
+
+/** The start of the personal day containing `ts`: the latest day change at or before it. */
+export function startOfDay(ts: number): number {
+  const d = new Date(ts);
+  if (d.getHours() * 60 + d.getMinutes() < DAY_CHANGE) d.setDate(d.getDate() - 1);
+  d.setHours(Math.floor(DAY_CHANGE / 60), DAY_CHANGE % 60, 0, 0);
+  return d.getTime();
+}
+
+/** The start of the personal day that begins on a calendar date (month is 0-based). Built from parts, so daylight saving never shifts it. */
+export const dayStartOn = (y: number, month: number, date: number): number => new Date(y, month, date, Math.floor(DAY_CHANGE / 60), DAY_CHANGE % 60).getTime();
 
 /** Start of the day `offset` days from the day containing `ts`. DST-safe. */
 export function addDays(ts: number, offset: number): number {
@@ -143,11 +172,23 @@ export function addDays(ts: number, offset: number): number {
   return d.getTime();
 }
 
+/** The moment the wall clock reads `hour`:00 during the day that starts at `dayStart` (so 02:00 belongs to the end of a day that starts at 05:00). */
 export function atHour(dayStart: number, hour: number): number {
   const d = new Date(dayStart);
   d.setHours(hour, 0, 0, 0);
+  if (hour * 60 < DAY_CHANGE) d.setDate(d.getDate() + 1);
   return d.getTime();
 }
+
+/** `hours` whole hours after a day start, by the wall clock (a day start plus 24 is the next day start). */
+export function hoursAfter(dayStart: number, hours: number): number {
+  const d = new Date(dayStart);
+  d.setHours(d.getHours() + hours);
+  return d.getTime();
+}
+
+/** The wall-clock label of the hour that is `hours` after the day change, e.g. 3 → "08:00" when the day starts at 05:00. */
+export const clockHourAfterChange = (hours: number): number => (Math.floor(DAY_CHANGE / 60) + hours) % 24;
 
 export function entriesInRange(entries: Entry[], from: number, to: number, now: number): Entry[] {
   return entries
@@ -165,17 +206,17 @@ export function fmtClock(ms: number): string {
 }
 
 export function fmtDuration(ms: number): string {
-  if (ms < 1000) return '0m';
-  if (ms < MIN) return '<1m';
+  if (ms < 1000) return t('0m');
+  if (ms < MIN) return t('<1m');
   const m = Math.round(ms / MIN);
   const h = Math.floor(m / 60);
   const r = m % 60;
-  if (!h) return `${m}m`;
-  return r ? `${h}h ${r}m` : `${h}h`;
+  if (!h) return t('{m}m', { m });
+  return r ? t('{h}h {m}m', { h, m: r }) : t('{h}h', { h });
 }
 
 export const fmtTime = (ts: number): string =>
-  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 
 export function toLocalInput(ts: number): string {
   const d = new Date(ts);
@@ -203,7 +244,7 @@ export function monthKey(ts: number): string {
 
 /** Storage bucket: the Monday of the entry's week, as YYYY-MM-DD (keeps each cloud document small). */
 export function weekKey(ts: number): string {
-  const d = new Date(startOfDay(ts));
+  const d = new Date(calendarMidnight(ts));
   const back = (d.getDay() + 6) % 7;
   d.setDate(d.getDate() - back);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -211,20 +252,20 @@ export function weekKey(ts: number): string {
 
 export function dayLabel(dayStart: number, now: number): string {
   const diff = Math.round((startOfDay(now) - dayStart) / DAY);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  if (diff === -1) return 'Tomorrow';
-  return new Date(dayStart).toLocaleDateString([], { weekday: 'long' });
+  if (diff === 0) return t('Today');
+  if (diff === 1) return t('Yesterday');
+  if (diff === -1) return t('Tomorrow');
+  return new Date(dayStart).toLocaleDateString(locale(), { weekday: 'long' });
 }
 
 /** How long ago, in words: "earlier today", "yesterday", "Monday", "Nov 3". */
 export function fmtWhen(ts: number, now: number): string {
   const diff = Math.round((startOfDay(now) - startOfDay(ts)) / DAY);
-  if (diff <= 0) return now - ts < 2 * MIN ? 'just now' : 'earlier today';
-  if (diff === 1) return 'yesterday';
-  if (diff < 7) return new Date(ts).toLocaleDateString([], { weekday: 'long' });
-  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (diff <= 0) return now - ts < 2 * MIN ? t('just now') : t('earlier today');
+  if (diff === 1) return t('yesterday');
+  if (diff < 7) return new Date(ts).toLocaleDateString(locale(), { weekday: 'long' });
+  return new Date(ts).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 }
 
 export const fmtDayLong = (dayStart: number): string =>
-  new Date(dayStart).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' });
+  new Date(dayStart).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });

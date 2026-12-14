@@ -2,3 +2,6 @@
 interface Window {
   claude?: { use(name: string): Promise<unknown> };
 }
+
+/** Set by build.mjs: entries for a preview build, or null in the normal build. */
+declare const __PREVIEW_ENTRIES__: unknown[] | null;

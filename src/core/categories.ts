@@ -1,3 +1,4 @@
+import { T, t } from '../i18n';
 import { DEFAULT_SEEDS } from './schema';
 import type { Category, Entry, FieldDef, FieldType, ID } from './types';
 
@@ -8,23 +9,27 @@ export interface TypeInfo {
   label: string;
   hint: string;
   /** Types that share a storage shape can be switched without losing what was already entered. */
-  shape: 'text' | 'list' | 'number' | 'range' | 'checklist';
+  shape: 'text' | 'list' | 'number' | 'range' | 'checklist' | 'duration' | 'flag';
   options?: boolean;
   unit?: boolean;
 }
 
 export const FIELD_TYPES: TypeInfo[] = [
-  { type: 'text', label: 'Short text', hint: 'One line, with suggestions from earlier entries', shape: 'text' },
-  { type: 'longtext', label: 'Long text', hint: 'A text area for notes, outcomes, ideas', shape: 'text' },
-  { type: 'select', label: 'Buttons', hint: 'Tap one of a few choices', shape: 'text', options: true },
-  { type: 'dropdown', label: 'Dropdown', hint: 'Pick one from a longer list', shape: 'text', options: true },
-  { type: 'multi', label: 'Multiple choice', hint: 'Pick any number of choices', shape: 'list', options: true },
-  { type: 'checklist', label: 'Checklist', hint: 'A list of items to tick off', shape: 'checklist' },
-  { type: 'people', label: 'Names or list', hint: 'Several free-text items, such as people', shape: 'list' },
-  { type: 'number', label: 'Number', hint: 'A value with an optional unit', shape: 'number', unit: true },
-  { type: 'range', label: 'From – to', hint: 'Two numbers, like pages 120–138', shape: 'range', unit: true },
-  { type: 'rating', label: 'Rating', hint: 'One to five', shape: 'number' },
-  { type: 'date', label: 'Date', hint: 'A calendar date', shape: 'text' },
+  { type: 'text', label: T('Short text'), hint: T('One line, with suggestions from earlier entries'), shape: 'text' },
+  { type: 'longtext', label: T('Long text'), hint: T('A text area for notes, outcomes, ideas'), shape: 'text' },
+  { type: 'select', label: T('Buttons'), hint: T('Tap one of a few choices'), shape: 'text', options: true },
+  { type: 'dropdown', label: T('Dropdown'), hint: T('Pick one from a longer list'), shape: 'text', options: true },
+  { type: 'multi', label: T('Multiple choice'), hint: T('Pick any number of choices'), shape: 'list', options: true },
+  { type: 'checklist', label: T('Checklist'), hint: T('A list of items to tick off'), shape: 'checklist' },
+  { type: 'people', label: T('Names or list'), hint: T('Several free-text items, such as people'), shape: 'list' },
+  { type: 'number', label: T('Number'), hint: T('A value with an optional unit'), shape: 'number', unit: true },
+  { type: 'range', label: T('From – to'), hint: T('Two numbers, like pages 120–138'), shape: 'range', unit: true },
+  { type: 'rating', label: T('Rating'), hint: T('One to five'), shape: 'number' },
+  { type: 'date', label: T('Date'), hint: T('A calendar date'), shape: 'text' },
+  { type: 'time', label: T('Time of day'), hint: T('A clock time, like 14:30'), shape: 'text' },
+  { type: 'duration', label: T('Duration'), hint: T('A length of time, like 1h 20m'), shape: 'duration' },
+  { type: 'checkbox', label: T('Yes / no'), hint: T('A single tick box'), shape: 'flag' },
+  { type: 'location', label: T('Place'), hint: T('A place, with suggestions from earlier entries'), shape: 'text' },
 ];
 
 export const typeInfo = (t: FieldType): TypeInfo => FIELD_TYPES.find((x) => x.type === t) ?? FIELD_TYPES[0];
@@ -72,15 +77,15 @@ export interface CategoryErrors {
 export function validateCategory(draft: Pick<Category, 'name' | 'fields'>, others: Pick<Category, 'name'>[]): CategoryErrors {
   const out: CategoryErrors = { fields: {} };
   const name = draft.name.trim();
-  if (!name) out.name = 'Give the category a name.';
-  else if (others.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) out.name = 'You already have a category with this name.';
+  if (!name) out.name = t('Give the category a name.');
+  else if (others.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) out.name = t('You already have a category with this name.');
   const seen = new Set<string>();
   for (const f of draft.fields) {
     const label = f.label.trim().toLowerCase();
-    if (!label) out.fields[f.key] = 'Give this field a label.';
-    else if (seen.has(label)) out.fields[f.key] = 'Another field already has this label.';
-    else if (typeInfo(f.type).options && (f.source ?? 'list') === 'list' && !(f.options ?? []).length) out.fields[f.key] = 'Add at least one choice, or take choices from earlier entries.';
-    else if (f.source === 'field' && !f.sourceRef) out.fields[f.key] = 'Choose which field to take values from.';
+    if (!label) out.fields[f.key] = t('Give this field a label.');
+    else if (seen.has(label)) out.fields[f.key] = t('Another field already has this label.');
+    else if (typeInfo(f.type).options && (f.source ?? 'list') === 'list' && !(f.options ?? []).length) out.fields[f.key] = t('Add at least one choice, or take choices from earlier entries.');
+    else if (f.source === 'field' && !f.sourceRef) out.fields[f.key] = t('Choose which field to take values from.');
     seen.add(label);
   }
   return out;
@@ -97,6 +102,7 @@ export function tidyField(f: FieldDef): FieldDef {
   if ((f.type === 'text' || f.type === 'longtext' || f.type === 'people' || f.type === 'number') && f.placeholder?.trim()) out.placeholder = f.placeholder.trim().slice(0, 80);
   if (f.help?.trim()) out.help = f.help.trim().slice(0, 140);
   if (f.quick) out.quick = true;
+  if (f.required) out.required = true;
   if (f.remember) out.remember = true;
   const sourced = info.options || f.type === 'text' || f.type === 'people';
   if (sourced && f.source && f.source !== 'list') {
