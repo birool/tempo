@@ -1,6 +1,6 @@
 import { t, tn } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { patchRunning, setRunningCategory, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
+import { patchRunning, setRunningField, startFromSuggestion, startTimer, stopTimer, togglePause, discardTimer } from '../actions';
 import { store } from '../app';
 import { fold, matchActivity } from '../core/activities';
 import { carryForThread, fieldsForEntry, formatValue, isEmptyValue } from '../core/fields';
@@ -207,8 +207,6 @@ function RunningCard({ e }: { e: Entry }) {
   const elapsed = activeMs(e, now);
   const breaks = breakMs(e, now);
   const pauseStart = paused ? e.pauses[e.pauses.length - 1].start : 0;
-  const [catText, setCatText] = useState(cat?.name ?? '');
-  useEffect(() => setCatText(cat?.name ?? ''), [cat?.name]);
 
   return (
     <section class={`card timer running${paused ? ' paused' : ''}`} aria-label={t('Running timer')}>
