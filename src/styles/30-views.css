@@ -664,6 +664,41 @@
 .cu-ed-foot .btn { min-height: 44px; padding-inline: 22px; }
 .cu-editor .cu-also { width: 100%; }
 .cu-ended { padding-top: 0; }
+/* the ended activity as a card of its own, with Undo and Resume; it eases in, and what follows glides up beneath it */
+.cu-ended-card { --cat: var(--accent); position: relative; display: grid; gap: 12px; padding: 14px 14px 12px 18px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-2, var(--surface)); overflow: hidden; transform-origin: top; animation: cu-ended-in .34s cubic-bezier(.2, .8, .2, 1) both; }
+.cu-ended-card::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--cat); transform-origin: top; animation: cu-ended-edge .5s cubic-bezier(.2, .8, .2, 1) .05s both; }
+.cu-ended-card > * { animation: cu-ended-rise .36s cubic-bezier(.2, .8, .2, 1) both; }
+.cu-ended-card > :nth-child(2) { animation-delay: .05s; }
+.cu-ended-card > :nth-child(3) { animation-delay: .1s; }
+.cu-ended-card > :nth-child(4) { animation-delay: .15s; }
+.cu-ended-top { display: flex; align-items: center; gap: 12px; }
+.cu-ended-badge { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-line); animation: cu-ended-pop .42s cubic-bezier(.3, 1.5, .5, 1) .08s both; }
+.cu-ended-head { flex: 1 1 0; min-width: 0; display: grid; gap: 3px; }
+.cu-ended-title { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.cu-ended-cat { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--fg-2); }
+.cu-ended-dur { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+.cu-ended-times { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cu-ended-times > span:not(.cu-ended-arrow) { display: grid; gap: 1px; }
+.cu-ended-times strong { font-size: 18px; font-weight: 650; }
+.cu-ended-arrow { color: var(--fg-3); display: inline-flex; }
+.cu-ended-kept { display: grid; gap: 6px; }
+.cu-ended-bar { height: 6px; border-radius: 999px; background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px); overflow: hidden; }
+.cu-ended-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--cat); transform-origin: left; animation: cu-ended-fill .6s cubic-bezier(.2, .8, .2, 1) .22s both; }
+.cu-ended-card.slim { gap: 8px; padding-block: 10px 8px; transition: padding .25s ease; }
+.cu-ended-card.slim .cu-ended-kept { display: none; }
+.cu-ended-card.slim .cu-ended-times strong { font-size: 15px; font-weight: 600; }
+.cu-ended-card.slim .cu-ended-badge { width: 26px; height: 26px; }
+.cu-ended-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
+.cu-ended-actions .btn { gap: 6px; }
+.cu-ended-actions .link-btn { margin-left: auto; margin-right: -6px; }
+@keyframes cu-ended-in { from { opacity: 0; transform: translateY(-12px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes cu-ended-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes cu-ended-edge { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes cu-ended-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes cu-ended-fill { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes cu-q-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.cu-card.cu-enter { animation: cu-q-in .22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .cu-ended-card, .cu-ended-card::before, .cu-ended-card > *, .cu-ended-badge, .cu-ended-bar > span, .cu-card.cu-enter { animation: none; } }
 .cu-ended .cu-name { flex-direction: column; align-items: flex-start; gap: 0; }
 .cu-change { color: var(--accent); font-weight: 600; font-size: 14px; }
 .cu-now { justify-self: start; min-height: 44px; padding: 0 16px; font-weight: 600; }

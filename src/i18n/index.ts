@@ -7,6 +7,7 @@ import { trUiA } from './tr/ui-a';
 import { trUiB } from './tr/ui-b';
 import { trUiC } from './tr/ui-c';
 import { trUiD } from './tr/ui-d';
+import { trReports } from './tr/reports';
 
 /**
  * Tempo's own small translation layer (English and Turkish).
@@ -22,7 +23,7 @@ export type Lang = 'en' | 'tr';
 export const LANGS: readonly Lang[] = ['en', 'tr'];
 const KEY = 'tempo2.lang';
 
-export const TR: Record<string, string> = { ...trCore, ...trCoreA, ...trCoreB, ...trUiA, ...trUiB, ...trUiC, ...trUiD, ...trActions };
+export const TR: Record<string, string> = { ...trCore, ...trCoreA, ...trCoreB, ...trUiA, ...trUiB, ...trUiC, ...trUiD, ...trReports, ...trActions };
 
 function detect(): Lang {
   try {

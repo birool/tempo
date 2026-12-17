@@ -18,6 +18,9 @@ export interface VoiceView {
 
 export type View = 'today' | 'plan' | 'projects' | 'log' | 'insights';
 
+export type ReportMode = 'week' | 'day' | 'month';
+export type ReportTab = 'overview' | 'time' | 'patterns' | 'goals';
+
 export interface SheetDraft {
   start: number;
   end: number;
@@ -59,8 +62,8 @@ export interface UiState {
   projectEditor: { id: ID | 'new'; preset?: Partial<Project> } | null;
   /** Phones can't hover, so rearranging the plan is a mode: while it is on, tasks show up and down arrows. */
   reorder: boolean;
-  /** Which period the Insights screen shows. */
-  report: { mode: 'week' | 'day'; anchor: number };
+  /** Which period and which part of the Insights screen is showing. `activity` and `focus` open a drill-down in the Time tab. */
+  report: { mode: ReportMode; anchor: number; tab?: ReportTab; activity?: string | null; focus?: string | null };
   /** The day-recall dialog: which day, and an optional first line of text. `n` restarts it. */
   reconstruct: { day: number; text?: string; n: number } | null;
   /** The catch-up sheet for a timer that was left running, and what the person was starting when it opened (if anything). */

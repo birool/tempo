@@ -1,6 +1,6 @@
 // src\ui\CatchUpInline.tsx
 import { locale, t, tj } from '../i18n';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { applyCatchUp, catchUpApplied, closeCatchUp, finishAndSwitch, resumeTimer, undoCatchUp } from '../actions';
 import { store } from '../app';
 import { canRunLast, setAlso, setRunning, addItem, catchUpPlan, fromWords, layout, lengthOptions, moveItem, removeItem, setOriginMinutes, setItemMinutes, shiftStart, startCatchUp, summaryLines, type CatchUpState, type NewItem, type Row } from '../core/catchup';
@@ -40,7 +40,7 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
   /** "End here" (or picking an activity) settles the end time: the question folds into one line, and "Change" reopens it. */
   const [settled, setSettled] = useState(false);
   const [reopen, setReopen] = useState(false);
-  useEffect(() => { if (applied && !catchUpApplied(entryId)) { setApplied(false); setSettled(false); setReopen(false); } });
+  useEffect(() => { if (applied && !catchUpApplied(entryId)) { setApplied(false); setSettled(false); setReopen(false); window.clearTimeout(settleTimer.current); } });
   const [ctx, setCtx] = useState<string | null>(null);
   useEffect(() => { if (!auto) box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, []);
   const origin = store.snap.entries[entryId];
@@ -70,6 +70,21 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
   /** The slider only moves the proposal until "End here"; once applied, it updates as you drag. */
   const scrub = (min: number) => { if (applied) edit((x) => setOriginMinutes(x, min)); else setSt((x) => setOriginMinutes(x, min)); };
   const confirm = () => { if (lay.ok && applyCatchUp(st, pending, ctx)) { setApplied(true); setSettled(true); } };
+  /** A length button is a deliberate answer, so it ends the timer at once. The chosen button stays lit for a beat, then the question folds into the ended card.
+   *  Once the card has been reopened with "Change", buttons just adjust the end time and "Done" closes it again. */
+  const settleTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
+  const pick = (min: number) => {
+    if (applied) { edit((x) => setOriginMinutes(x, min)); return; }
+    const next = setOriginMinutes(st, min);
+    setSt(next);
+    if (layout(next).ok && applyCatchUp(next, pending, ctx)) {
+      setApplied(true);
+      const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = window.setTimeout(() => setSettled(true), calm ? 0 : 260);
+    }
+  };
   const chooseCtx = (name: string | null) => {
     const v = name ? cleanCtx(name) || null : null;
     setCtx(v);
@@ -115,6 +130,27 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
   const blocker = st.limit < now0 ? s.entries().find((e) => !e.deleted && e.id !== origin.id && e.start === st.limit) : undefined;
   const folded = applied && settled && !reopen;
   const prompt = !pending && !applied;
+
+  // When the question folds into the ended card (or comes back), "What did you do afterwards?" glides to its new place
+  // instead of jumping: it is measured on every render and, when the top part changed, slid from where it was.
+  /** What the top part currently is: the question, the full ended card, or (once you have added things) a slimmer ended card. */
+  const top = folded ? (st.items.length ? 'slim' : 'full') : 'open';
+  const afterRef = useRef<HTMLElement>(null);
+  const afterTop = useRef<number | null>(null);
+  const wasTop = useRef('');
+  useLayoutEffect(() => {
+    const el = afterRef.current;
+    const prev = afterTop.current;
+    if (!el || prev === null || top === wasTop.current) return;
+    const delta = prev - el.offsetTop;
+    if (delta && typeof el.animate === 'function' && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      el.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+  }, [top]);
+  useLayoutEffect(() => {
+    afterTop.current = afterRef.current?.offsetTop ?? null;
+    wasTop.current = top;
+  });
   /** "Yes, still on it" / "Not now": hide the question for a while (a switch you started is cancelled). */
   const dismiss = () => { snooze(entryId, Date.now() + 90 * 60_000); closeCatchUp(); };
 
@@ -158,18 +194,38 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
 
         {/* 1. the activity that was left running */}
         {folded ? (
-          <section class="cu-card cu-ended" aria-label={t('The activity that was left running')}>
-            <div class="cu-row compact">
-              <button type="button" class="cu-compact" onClick={() => setReopen(true)} aria-label={t('{v} ended at {clock}, {fmtDuration}. Change.', { v: origin.title || t('This timer'), clock: clock(lay.originEnd, now0), fmtDuration: fmtDuration(st.originMinutes * MIN) })}>
-                <span class="swatch lg" style={{ background: catColor(cat) }} />
-                <span class="cu-name">{origin.title || t('This timer')}<span class="sub small">{t('ended {clock}', { clock: clock(lay.originEnd, now0) })}</span></span>
-                <span class="cu-dur mono">{fmtDuration(st.originMinutes * MIN)}</span>
-                <span class="cu-change">{t('Change')}</span>
-              </button>
+          <section class="cu-card cu-ended" aria-label={t('The activity that was left running')} aria-live="polite">
+            <div class={`cu-ended-card${st.items.length ? ' slim' : ''}`} style={{ '--cat': catColor(cat) }}>
+              <div class="cu-ended-top">
+                <span class="cu-ended-badge" aria-hidden="true"><Icon name="check" size={16} /></span>
+                <div class="cu-ended-head">
+                  <strong class="cu-ended-title">{origin.title || t('This timer')}</strong>
+                  {cat && <span class="cu-ended-cat"><span class="swatch" style={{ background: catColor(cat) }} />{cat.name}</span>}
+                </div>
+                <span class="cu-ended-dur mono">{fmtDuration(st.originMinutes * MIN)}</span>
+              </div>
+              <div class="cu-ended-times">
+                <span><span class="eyebrow">{t('Started')}</span><strong class="mono">{clock(origin.start, now0)}</strong></span>
+                <span class="cu-ended-arrow" aria-hidden="true"><Icon name="right" size={14} /></span>
+                <span><span class="eyebrow">{t('Ended')}</span><strong class="mono">{clock(lay.originEnd, now0)}</strong></span>
+              </div>
+              {now0 - origin.start - st.originMinutes * MIN >= MIN && (
+                <div class="cu-ended-kept">
+                  <div class="cu-ended-bar" role="img" aria-label={t('{kept} of {total} counted', { kept: fmtDuration(st.originMinutes * MIN), total: fmtDuration(now0 - origin.start) })}>
+                    <span style={{ width: `${Math.max(4, Math.min(100, ((st.originMinutes * MIN) / (now0 - origin.start)) * 100))}%` }} />
+                  </div>
+                  <span class="sub small">{t('{kept} of {total} counted', { kept: fmtDuration(st.originMinutes * MIN), total: fmtDuration(now0 - origin.start) })}</span>
+                </div>
+              )}
+              <div class="cu-ended-actions">
+                <button type="button" class="btn sm" onClick={undoCatchUp}><Icon name="back" size={14} /> {st.items.length ? t('Undo all') : t('Undo')}</button>
+                <button type="button" class="btn sm" onClick={resumeTimer} title={t('It was still going: put it back and keep it running')}><Icon name="play" size={13} /> {t('Resume {v}', { v: origin.title || t('timer') })}</button>
+                <button type="button" class="link-btn" onClick={() => setReopen(true)} aria-label={t('{v} ended at {clock}, {fmtDuration}. Change.', { v: origin.title || t('This timer'), clock: clock(lay.originEnd, now0), fmtDuration: fmtDuration(st.originMinutes * MIN) })}>{t('Change')}</button>
+              </div>
             </div>
           </section>
         ) : (
-        <section class="cu-card" aria-labelledby="cu-q">
+        <section class={`cu-card${wasTop.current.length && wasTop.current !== 'open' ? ' cu-enter' : ''}`} aria-labelledby="cu-q">
           {!prompt && <div class="cu-who">
             <span class="swatch lg" style={{ background: catColor(cat) }} />
             <strong>{origin.title || t('This timer')}</strong>
@@ -194,7 +250,7 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
           <LengthPicker
             id="cu-slide" label={t('Drag to the time it ended')} value={st.originMinutes} max={room} step={slide} presets={presets} usualMin={usualMin}
             valueText={`${st.originMinutes} minutes, ending ${fmtTime(lay.originEnd)}`}
-            onPick={(min) => edit((x) => setOriginMinutes(x, min))} onSlide={scrub}
+            onPick={pick} onSlide={scrub}
           >
             {!applied && (
               <button type="button" class="btn primary cu-endbtn" disabled={!lay.ok} onClick={confirm}>
@@ -207,8 +263,11 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
         )}
 
         {/* 2. what happened afterwards */}
-        <section class="cu-card" aria-labelledby="cu-after">
+        <section class="cu-card" aria-labelledby="cu-after" ref={afterRef}>
           <h3 id="cu-after" class="cu-q">{t('What did you do afterwards?')}</h3>
+          {applied && st.items.length === 0 && st.limit - lay.originEnd >= 3 * MIN && (
+            <p class="sub small cu-hint">{t('Nothing added yet. {dur} from {from} stays untracked.', { dur: fmtDuration(st.limit - lay.originEnd), from: clock(lay.originEnd, now0) })}</p>
+          )}
           {!applied && <p class="sub small cu-hint">{st.originFirm ? tj('Picking one ends {title} at {time}, then starts it from there.', { title: origin.title || t('the timer'), time: <strong class="mono">{clock(lay.originEnd, now0)}</strong> }) : tj('Picking one ends {title} at {time}, the time above (a guess), then starts it from there.', { title: origin.title || t('the timer'), time: <strong class="mono">{clock(lay.originEnd, now0)}</strong> })}</p>}
           {st.items.length > 0 && (
             <ol class="cu-rows" aria-label={t('What you did afterwards, in order')}>
@@ -264,8 +323,8 @@ function Sheet({ entryId, pending, auto }: { entryId: string; pending: NonNullab
             <>
               <span class="cu-saved" role="status">{((plan.originEstimated || plan.create.some((c) => c.estimated)) ? t('Saved as you go · estimates are marked') : t('Saved as you go'))}</span>
               <span class="spacer" />
-              <button type="button" class="btn ghost" onClick={resumeTimer} title={t('It was still going: put it back and keep it running')}>{t('Resume {v}', { v: origin.title || t('timer') })}</button>
-              <button type="button" class="btn ghost" onClick={undoCatchUp}>{t('Undo all')}</button>
+              {!folded && <button type="button" class="btn ghost" onClick={resumeTimer} title={t('It was still going: put it back and keep it running')}>{t('Resume {v}', { v: origin.title || t('timer') })}</button>}
+              {!folded && <button type="button" class="btn ghost" onClick={undoCatchUp}>{t('Undo all')}</button>}
               <button type="button" class="btn primary" onClick={closeCatchUp}>{t('Done')}</button>
             </>
           )}
